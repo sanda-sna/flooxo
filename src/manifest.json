@@ -1,0 +1,38 @@
+{
+ "core": [
+  "util.js",
+  "schema.js",
+  "calendar.js",
+  "model.js",
+  "graph.js",
+  "simulation.js",
+  "costs.js",
+  "scenarios.js",
+  "optimizer.js"
+ ],
+ "app": [
+  "bootstrap.js",
+  "util.js",
+  "checks.js",
+  "state.js",
+  "mutations.js",
+  "render.js",
+  "canvas.js",
+  "inspector.js",
+  "panes.js",
+  "optimizer-ui.js",
+  "teams-fte.js",
+  "node-ops.js",
+  "animation.js",
+  "interaction.js",
+  "events.js",
+  "modal.js",
+  "files-html.js",
+  "desktop-folder.js",
+  "browser-folder.js",
+  "files-json-csv.js",
+  "artifact-db.js",
+  "pwa.js",
+  "boot.js"
+ ]
+}
