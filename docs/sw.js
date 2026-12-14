@@ -1,5 +1,5 @@
-/* FLOOXO · service worker (versione eed324926f6d). Generato da build.js: non modificare a mano. */
-const CACHE = 'flooxo-eed324926f6d';
+/* FLOOXO · service worker (versione 9b9bfd5d418c). Generato da build.js: non modificare a mano. */
+const CACHE = 'flooxo-9b9bfd5d418c';
 const SHELL = ["./","index.html","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","icons/apple-touch-icon.png"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('flooxo-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

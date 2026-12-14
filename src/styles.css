@@ -374,3 +374,21 @@ button.mwarn{cursor:pointer}
 .v-control #ctlSide .insp{position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto}
 .v-map .work{display:grid}
 @media (max-width:1100px){.v-control .bwrap{grid-template-columns:1fr}.v-control #ctlSide .insp{position:static;max-height:none}}
+
+/* ---------- uso dello spazio: ogni sezione riempie la finestra ---------- */
+:root{--chrome:158px}
+.v-map .work{height:calc(100vh - var(--chrome) - 118px);min-height:520px}
+.v-map .kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.v-map .kpi{padding:7px 12px}.v-map .kpi-v{font-size:21px}
+.v-control .bottom,.v-res .bottom,.v-scn .bottom{min-height:calc(100vh - var(--chrome))}
+.v-control .bwrap{align-items:stretch}
+.v-control #ctlSide .insp{top:64px;height:calc(100vh - 150px);max-height:none}
+.v-control .bpane,.v-res .bpane,.v-scn .bpane{flex:1;min-height:0}
+.v-control .tscroll,.v-res .tscroll,.v-scn .tscroll{max-height:none}
+.v-control .bottom{position:relative}
+@media (min-width:1700px){.v-control .bwrap{grid-template-columns:minmax(0,1fr) 400px}}
+@media (max-width:1100px){.v-map .work{height:auto}.v-control #ctlSide .insp{height:auto}}
+
+/* Map: senza nulla di selezionato la tela occupa tutta la larghezza; il pannello compare scegliendo un elemento */
+.v-map.nosel .work{grid-template-columns:minmax(0,1fr)}
+.v-map.nosel #inspector{display:none}

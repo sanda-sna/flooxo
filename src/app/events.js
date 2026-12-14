@@ -53,9 +53,9 @@ document.addEventListener('click', function(ev){
     case 'menu': menu.classList.toggle('open'); break;
     case 'add-node': addNode(b.dataset.type); break;
     case 'layout': commit(function(){ autoLayout(m); }, null); setTimeout(zoomFit,0); break;
-    case 'zoom-in': setZoom(UI.zoom*1.2); break;
-    case 'zoom-out': setZoom(UI.zoom/1.2); break;
-    case 'zoom-fit': zoomFit(); break;
+    case 'zoom-in': UI.userZoom=true; setZoom(UI.zoom*1.2); break;
+    case 'zoom-out': UI.userZoom=true; setZoom(UI.zoom/1.2); break;
+    case 'zoom-fit': UI.userZoom=false; zoomFit(); break;
     case 'month-prev': UI.month=clamp(UI.month-1,0,m.months-1); render(); break;
     case 'month-next': UI.month=clamp(UI.month+1,0,m.months-1); render(); break;
     case 'set-month': UI.month=+b.dataset.i; render(); break;
@@ -70,7 +70,7 @@ document.addEventListener('click', function(ev){
     case 'grow-vol': var gv=parseNum($('#toolGrow').value); if(!isNaN(gv)){ var ng=findNode(m,b.dataset.id), v0=+(ng.volumes[R.keys[0]])||0; commit(function(){ R.keys.forEach(function(k,i){ ng.volumes[k]=Math.round(v0*Math.pow(1+gv/100,i)); }); }, null); } break;
     case 'tab': goTab(b.dataset.tab); render(); break;
     case 'pwa-install': pwaInstall(); break;
-    case 'main': UI.main=b.dataset.main; if(UI.main==='map' && UI.fitOnMap){ UI.fitOnMap=false; requestAnimationFrame(function(){ zoomFit(0.72); }); } render(); break;
+    case 'main': UI.main=b.dataset.main; render(); if(UI.main==='map' && (UI.fitOnMap || !UI.userZoom)){ UI.fitOnMap=false; requestAnimationFrame(function(){ zoomFit(0.5); }); } break;
     case 'edge-up': case 'edge-down':
       var ee=findEdge(m,b.dataset.id); if(!ee) break; var sib=m.edges.filter(function(x){return x.from===ee.from;}).sort(function(a,c){return (a.prio||0)-(c.prio||0);});
       var ix=sib.indexOf(ee), jx=act==='edge-up'?ix-1:ix+1; if(jx<0||jx>=sib.length) break;
@@ -86,7 +86,7 @@ document.addEventListener('click', function(ev){
     case 'opt-again': closeModal(); optModal(); break;
     case 'opt-stop': OPT.stop=true; break;
     case 'opt-goteam': closeModal(); goTab('team'); render(); break;
-    case 'opt-open': closeModal(); if(OPT.last){ S.activeId=OPT.last.id; UI.sel=null; saveDraft(); render(); requestAnimationFrame(function(){ zoomFit(0.72); }); } break;
+    case 'opt-open': closeModal(); if(OPT.last){ S.activeId=OPT.last.id; UI.sel=null; saveDraft(); render(); requestAnimationFrame(function(){ zoomFit(0.5); }); } break;
     case 'team-add': commit(function(){ m.teams=m.teams||[]; var i=m.teams.length+1, nm2='Team '+i; while(teamByName(m,nm2)){ i++; nm2='Team '+i; } m.teams.push({id:uid('t'), name:nm2, fte:0, fteByMonth:{}, note:'', kind:b.dataset.kind==='cap'?'cap':'fte', cap:0, capByMonth:{}, split:'load'}); }, null); break;
     case 'team-del': var td=(m.teams||[]).filter(function(t){return t.id===b.dataset.id;})[0]; if(td){ commit(function(){ m.teams=m.teams.filter(function(t){return t!==td;}); m.nodes.forEach(function(n){ if(n.type==='phase'&&String(n.team||'').trim().toLowerCase()===td.name.trim().toLowerCase()){ var k0=R.keys[0]; if(n.capMode==='pool'){ var cv=R.months.map(function(r){return r.nodes[n.id].cap;}); n.capFixed=Math.round(cv[0]); n.capByMonth={}; R.keys.forEach(function(k,i){ if(Math.abs(cv[i]-n.capFixed)>0.5) n.capByMonth[k]=Math.round(cv[i]); }); n.capMode='fixed'; } if(n.capMode==='calc'&&n.fteMode!=='fixed'){ var fv=R.months.map(function(r){return r.nodes[n.id].fte;}); n.fte=r2(fv[0]); n.fteByMonth={}; R.keys.forEach(function(k,i){ if(Math.abs(fv[i]-n.fte)>1e-6) n.fteByMonth[k]=r2(fv[i]); }); } n.fteMode='fixed'; } }); }, null); toast('Team «'+td.name+'» eliminato: le fasi mantengono gli FTE attuali come valori fissi','Annulla',undo); } break;
     case 'team-from-names': commit(function(){ m.teams=m.teams||[]; var names={}; m.nodes.forEach(function(n){ if(n.type==='phase'&&n.capMode==='calc'){ var nm3=String(n.team||'').trim(); if(nm3 && !teamByName(m,nm3)) (names[nm3]=names[nm3]||[]).push(n); } });

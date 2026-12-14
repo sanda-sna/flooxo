@@ -130,7 +130,7 @@ function renderMainBar(){
     '<button class="mstat mwarn'+(vAct.length?' f-'+vW:'')+'" data-act="tab" data-tab="chk" title="Avvisi del modello: apre le verifiche"><small>Avvisi</small><b>'+vAct.length+'</b></button></div>';
 }
 function layoutMain(){
-  var app=$('#app'); app.className=(app.className||'').replace(/\bv-\w+\b/g,'').trim()+' v-'+UI.main;
+  var app=$('#app'); app.className=(app.className||'').replace(/\b(v-\w+|nosel)\b/g,'').trim()+' v-'+UI.main+(UI.sel?'':' nosel');
   var insp=$('#inspector'), side=$('#ctlSide'), work=$('.work');
   if(UI.main==='control'){ if(insp.parentNode!==side) side.appendChild(insp); }
   else if(insp.parentNode!==work){ work.appendChild(insp); }
