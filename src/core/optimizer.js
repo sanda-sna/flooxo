@@ -57,8 +57,8 @@ function optStart(src, S, teamIds){
   var W=normModel(clone(src)), keys=monthKeys(W.start,W.months), byId={}; W.nodes.forEach(function(n){ byId[n.id]=n; });
   var minG = S.vary>0 ? 1 : 2;
   /* team «modificabili» in FTE: invece di spostare FTE, l'ottimizzazione aggiunge temps interi (curva di apprendimento, massimo del team).
-     I temps arrivano alle fasi del team che prendono «il resto» degli FTE del team. */
-  var hireTeams=teamIds.map(function(id){ return W.teams.filter(function(x){ return x.id===id; })[0]; }).filter(function(t){ return t && t.resMode==='flex' && t.kind!=='cap' && t.maxAdd>0 && teamCalcPhases(W,t).some(function(n){ return n.fteMode==='rest'; }); });
+     I temps arrivano alle fasi del team (a quelle che prendono «il resto», altrimenti in parti uguali). */
+  var hireTeams=teamIds.map(function(id){ return W.teams.filter(function(x){ return x.id===id; })[0]; }).filter(function(t){ return t && t.resMode==='flex' && t.kind!=='cap' && t.maxAdd>0 && teamCalcPhases(W,t).length>0; });
   var isHire={}; hireTeams.forEach(function(t){ isHire[t.id]=1; t.hires=t.hires||{}; });
   teamIds=teamIds.filter(function(id){ return !isHire[id]; });
   var groups=teamIds.map(function(id){ var t=W.teams.filter(function(x){ return x.id===id; })[0]; return t ? {t:t, ids:teamCalcPhases(W,t).map(function(n){ return n.id; })} : null; }).filter(function(g){ return g && g.ids.length>=minG; });
@@ -116,7 +116,12 @@ function optStart(src, S, teamIds){
     var after=evalAll(), changes=[];
     hireTeams.forEach(function(t){ var c=keys.map(function(k){ var a0=(hire0[t.id]||{})[k]||0, a1=t.hires[k]||0; return a0!==a1?[k,a0,a1]:null; }).filter(Boolean); if(c.length) changes.push({team:t.name, name:'Temps in ingresso (interi)', c:c}); });
     groups.forEach(function(g){ g.ids.forEach(function(id){ var n=byId[id], c=keys.map(function(k){ var a0=init[id][k], a1=(n.fteByMonth[k]!=null?n.fteByMonth[k]:n.fte); return Math.abs(a1-a0)>1e-6?[k,a0,a1]:null; }).filter(Boolean); if(c.length) changes.push({team:g.t.name, name:n.name, c:c}); }); });
-    return {W:W, S:S, before:before, after:after, changes:changes, early:!!early, groups:groups.length+hireTeams.length, moves:moves.length,
+    var hints=[]; try{ var Ra=simulate(W), seen={};
+      W.nodes.forEach(function(P){ if(P.type!=='phase') return; var bad=Ra.months.some(function(r){ var st=phaseStatus(r.nodes[P.id],W); return st==='crit'||st==='warn'; }); if(!bad) return;
+        W.edges.forEach(function(e){ if(e.to!==P.id) return; var N=Ra.g.byId[e.from]; if(!N||N.type==='router') return; var sib=W.edges.filter(function(x){ return x.from===N.id && x.to!==P.id && Ra.g.byId[x.to] && Ra.g.byId[x.to].type==='phase'; }); if(!sib.length) return;
+          sib.forEach(function(x){ var S2=Ra.g.byId[x.to], t2=teamOf(W,S2), spare=Ra.months.some(function(r){ var s=r.nodes[S2.id]; return s.cap>0 && s.sat<0.9; }); var flex=t2&&t2.resMode==='flex';
+            if((spare||flex) && !seen[P.id+'|'+S2.id]){ seen[P.id+'|'+S2.id]=1; hints.push('«'+(P.name||'fase')+'» resta in backlog perché riceve una quota fissa ('+Math.round(+e.pct||0)+'%) da «'+(N.name||'nodo')+'», mentre «'+(S2.name||'fase')+'» ha '+(flex?'temps aggiungibili':'capacità libera')+'. Inserisci uno smistamento (per priorità o automatico) tra «'+(N.name||'nodo')+'» e le due fasi: così ciò che «'+(P.name||'fase')+'» non riesce a fare passa a «'+(S2.name||'fase')+'».'); } }); }); }); }catch(_){ }
+    return {W:W, S:S, hints:hints.slice(0,3), before:before, after:after, changes:changes, early:!!early, groups:groups.length+hireTeams.length, moves:moves.length,
       checks:{noCrit:S.noCrit&&!S.target ? after.crit===0 : null, target:S.target ? (after.crit+after.warn===0) : null, budget:(S.budget>0&&after.cost!=null) ? after.cost<=S.budget+1e-6 : null}};
   }
   return {step:step, progress:progress, info:info, finish:finish, groups:groups.length+hireTeams.length, moves:moves.length};

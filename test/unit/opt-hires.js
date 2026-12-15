@@ -9,7 +9,7 @@ function build(){
   const inp=C.newNode('input','in'); keys.forEach((k,i)=>inp.volumes[k]=i<2?600:1400);
   const rt=C.newNode('router','rt'); rt.mode='auto';
   const mk=(name,team,fte,mode)=>{ const p=C.newNode('phase',name); p.capMode='calc'; p.team=team; p.prod=20; p.fte=fte; p.days=20; p.fteMode=mode; p.buffer=0; return p; };
-  const A=mk('POST Inhouse','Inhouse',2,'fixed'), B=mk('POST Temps','Temps',0,'rest'), out=C.newNode('output','out');
+  const A=mk('POST Inhouse','Inhouse',2,'fixed'), B=mk('POST Temps','Temps',0,'fixed'), out=C.newNode('output','out');
   m.nodes.push(inp,rt,A,B,out);
   const E=(f,t,p)=>({id:C.uid('e'),from:f.id,to:t.id,pct:100,lag:0,pctByMonth:{},prio:p});
   m.edges.push(E(inp,rt,0),E(rt,A,0),E(rt,B,1),E(A,out,0),E(B,out,0));
@@ -35,3 +35,10 @@ const m1=build(); m1.teams.find(t=>t.id==='tte').maxAdd=1; const r1=C.optStart(m
 // a fixed team is never hired into, even if it is selected
 const m2=build(); m2.teams.find(t=>t.id==='tte').resMode='fixed'; const r2=C.optStart(m2,S,['tin','tte']); assert.ok(!r2.moves,'no moves for fixed teams');
 console.log('opt-hires ok');
+// fixed split (no router): backlog stays in the in-house phase, and the optimiser explains why
+{ const m=build(); const ed=m.edges; const rtn=m.nodes.find(n=>n.type==='router'); const inp=m.nodes.find(n=>n.type==='input'); const A=m.nodes.find(n=>n.name==='POST Inhouse'), B=m.nodes.find(n=>n.name==='POST Temps');
+  m.nodes=m.nodes.filter(n=>n!==rtn); m.edges=ed.filter(e=>e.from!==rtn.id&&e.to!==rtn.id);
+  const E=(f,t,p,pct)=>({id:C.uid('e'),from:f.id,to:t.id,pct,lag:0,pctByMonth:{},prio:p}); m.edges.push(E(inp,A,0,70),E(inp,B,1,30));
+  const r=C.optStart(C.normModel(m),S,['tin','tte']); while(!r.step(200)){} const res=r.finish();
+  assert.ok(res.hints.length>0,'hint explains the fixed split'); assert.ok(/smistamento/.test(res.hints[0])); }
+console.log('opt-hires hints ok');

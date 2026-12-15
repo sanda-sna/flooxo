@@ -153,6 +153,9 @@ function resolveFte(m,k){
     else if(mode==='rest'){ g.rest.push(n.id); }
     else { res[n.id]=fixedFte(n,k); g.used+=res[n.id]; }
   });
+  /* i temps assunti arrivano alle fasi del team: a quelle che prendono «il resto», altrimenti in parti uguali a tutte le fasi del team */
+  Object.keys(groups).forEach(function(id){ var g=groups[id]; if(g.rest.length) return; var hp=hiresProd(m,g.t,k); if(!(hp>0)) return;
+    var ids=m.nodes.filter(function(n){ return n.type==='phase'&&n.capMode==='calc'&&teamOf(m,n)===g.t&&(n.fteMode||'fixed')!=='share'; }).map(function(n){ return n.id; }); ids.forEach(function(nid){ res[nid]=(res[nid]||0)+hp/ids.length; }); });
   Object.keys(groups).forEach(function(id){ var g=groups[id]; if(!g.rest.length) return; var each=Math.max(0, teamTotal(g.t,k,m)-g.used)/g.rest.length; g.rest.forEach(function(nid){ res[nid]=each; }); });
   return res;
 }
