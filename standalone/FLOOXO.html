@@ -347,8 +347,8 @@ table.grid td.l{text-align:left}
 .ttip div b{font-family:var(--font-mono);font-weight:500}
 .hint{font-size:12px;color:var(--muted)}
 /* modal & toast */
-.modal-bg{position:fixed;inset:0;background:rgba(10,14,20,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
-.modal{background:var(--surface);border-radius:10px;box-shadow:var(--shadow);width:min(560px,100%);max-height:90vh;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.modal-bg{position:fixed;inset:0;background:rgba(10,14,20,.45);display:flex;align-items:flex-start;justify-content:center;z-index:2147483000;padding:min(8vh,72px) 16px 16px;overflow:auto}
+.modal{background:var(--surface);border-radius:10px;box-shadow:var(--shadow);width:min(560px,100%);max-height:calc(100vh - min(8vh,72px) - 24px);flex:none;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
 .modal h3{margin:0;font-family:var(--font-display);font-size:18px}
 .modal textarea{width:100%;min-height:220px;font-family:var(--font-mono);font-size:12px}
 .modal .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
@@ -2815,6 +2815,8 @@ function openModal(title, body, acts){
   $('#modalRoot').innerHTML='<div class="modal-bg" data-act="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><h3>'+esc(title)+'</h3>'+body+'<div class="acts">'+acts+'</div></div></div>';
   var bg=$('#modalRoot .modal-bg'); bg.addEventListener('click', function(e){ if(e.target===bg) closeModal(); });
   var f=$('#modalRoot .modal button'); if(f) f.focus();
+  /* in primo piano: se la pagina è più alta della parte visibile (es. dentro Claude), porta la finestra in vista */
+  try{ var md=$('#modalRoot .modal'); if(md && md.scrollIntoView) md.scrollIntoView({block:'nearest'}); }catch(_){}
 }
 function closeModal(){ $('#modalRoot').innerHTML=''; }
 
