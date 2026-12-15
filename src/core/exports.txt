@@ -39,6 +39,8 @@ teamOf
 relinkTeams
 isCapTeam
 teamCap
+planAt
+hasPlan
 capAddAt
 poolTeamOf
 poolPhases
@@ -84,5 +86,4 @@ optDefaults
 normOpt
 optAll
 optMetrics
-optScore
-optStart
+optExact

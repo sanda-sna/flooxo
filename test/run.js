@@ -11,7 +11,7 @@ const run=(label,args)=>{ const t=Date.now(), r=spawnSync(process.execPath,args,
 let ok=run('build',['build.js','--out',tmp]);
 const html=path.join(tmp,'index.html');
 if(ok){
-  for(const t of ['golden','schema','costs','scenarios','opt','teams','teamflags','learning','autorouter','opt-hires','opt-capadd']) ok=run('unit/'+t,['test/unit/'+t+'.js',html])&&ok;
+  for(const t of ['golden','schema','costs','scenarios','opt','teams','teamflags','learning','autorouter','opt-hires','optlp']) ok=run('unit/'+t,['test/unit/'+t+'.js',html])&&ok;
   if(process.argv.includes('--browser'))
     for(const t of fs.readdirSync(path.join(__dirname,'browser')).filter(f=>f.endsWith('.js')).sort()) ok=run('browser/'+t,['test/browser/'+t,html])&&ok;
 }

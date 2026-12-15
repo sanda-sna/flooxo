@@ -6,7 +6,7 @@ function setByKey(k, raw, checked){
   var num = parseNum(raw);
   if(p[0]==='n'){
     var n=findNode(m,p[1]); if(!n) return; var f=p[2];
-    if(f==='mode'){ if(raw==='prio'||raw==='auto') n.mode=raw; }
+    if(f==='mode'){ if(raw==='prio'||raw==='auto') n.mode=raw; else if(raw==='plan' && m.edges.some(function(e){ return e.from===n.id && e.planByMonth && Object.keys(e.planByMonth).length; })){ n.planFallback=n.mode==='auto'?'auto':'prio'; n.mode='plan'; } }
     else if(f==='team'){ var oldT=teamOf(m,n), newT=teamByName(m,String(raw)); n.team=String(raw); n.teamId=newT?newT.id:'';
       if(isCapTeam(newT)){ if(n.capMode!=='unlimited') n.capMode='pool'; }
       else if(n.capMode==='pool'){ var k1=monthKeys(m.start,1)[0]; if(!(n.capFixed>0)) n.capFixed=oldT?Math.round(teamCap(oldT,k1)):0; n.capMode=newT?'calc':'fixed'; } }

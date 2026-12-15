@@ -1,5 +1,16 @@
 /* ---------- FTE optimizer ---------- */
-var OPT={running:false, stop:false, last:null};
+var OPT={running:false, stop:false, last:null}, SOLVER=null;
+/* solver HiGHS (programmazione lineare intera), incluso nel file: il modulo compresso si decomprime solo la prima volta che serve */
+function ensureSolver(){
+  if(SOLVER) return Promise.resolve(SOLVER);
+  var el=document.getElementById('pm-highs-wasm'), fac=window.__highsFactory;
+  if(!el||!fac) return Promise.reject(new Error('solver non incluso in questa versione'));
+  var bin=atob(el.textContent.replace(/\s+/g,'')), u8=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+  if(typeof DecompressionStream==='undefined') return Promise.reject(new Error('il browser non supporta la decompressione'));
+  return new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    .then(function(buf){ return fac({instantiateWasm:function(info, receive){ WebAssembly.instantiate(buf, info).then(function(r){ receive(r.instance); }); return {}; }}); })
+    .then(function(h){ SOLVER=function(lp,o){ return h.solve(lp,o); }; return SOLVER; });
+}
 var OPT_PRESETS = {
   backlog:{label:'Backlog minimo', set:function(s){ s.obj={bl:{on:true,w:'M'}}; s.noCrit=true; s.target=false; s.vary=0; }},
   cost:{label:'Costo minimo, backlog sotto controllo', set:function(s){ s.obj=(R.costs&&R.costs.any)?{cost:{on:true,w:'H'}}:{fte:{on:true,w:'H'}}; s.noCrit=true; s.target=true; s.vary=Math.max(s.vary,20); }},
@@ -34,7 +45,7 @@ function optModal(settings){
     return '<div class="optteam"><label class="chk"><input type="checkbox" class="optTeam" value="'+esc(t.id)+'"'+(s.teams[t.id]===false?'':' checked')+'> <b>Team «'+esc(t.name)+'»</b></label><div class="optph">'+
       ph.map(function(n){ return '<label class="chk"><input type="checkbox" class="optLock" value="'+esc(n.id)+'"'+(s.lockPhases[n.id]?' checked':'')+'> fissa · '+esc(n.name)+(n.resTag?' <span class="hint">('+esc(n.resTag)+')</span>':'')+'</label>'; }).join('')+'</div></div>'; }).join('');
   var noTags = !Object.keys(tags).length ? '<div class="hint">Per bloccare gruppi di fasi insieme (es. tutti i «Temps») assegna loro lo stesso «Tipo di risorsa» nel pannello della fase.</div>' : '';
-  var body='<p class="note" style="margin:0">Il risultato è un <b>nuovo scenario</b>: quello attuale non viene modificato. Volumi, capacità esterne, percentuali e smistamenti restano fissi; si spostano FTE tra le fasi dello stesso team, mese per mese. I team impostati su <b>Modificabili</b> possono crescere dove serve, fino al massimo indicato nel team: nei team interni a FTE si <b>aggiungono temps interi</b> (con curva di apprendimento, costo dal mese di ingresso); nei team esterni o a capacità si <b>aggiunge capacità</b> (item/mese), e il canone mensile cresce in proporzione.</p>'+
+  var body='<p class="note" style="margin:0">Il risultato è un <b>nuovo scenario</b>: quello attuale non viene modificato. L\'ottimizzazione risolve <b>un unico problema su tutto il periodo</b> (programmazione lineare intera): sceglie insieme FTE per fase, <b>temps interi</b> nei team «Modificabili» (con curva di apprendimento), <b>capacità aggiunta</b> nei team esterni o a capacità e <b>percentuali di smistamento</b> mese per mese, per ottenere il costo minimo (o gli obiettivi scelti) rispettando capacità, limiti e backlog. Il lead time non si può ottimizzare direttamente: lo vedi nei risultati.</p>'+
     '<div class="optsec"><h4>Parti da una scelta rapida</h4><div class="optpre">'+Object.keys(OPT_PRESETS).map(function(k){ return '<button class="btn sm" data-act="opt-preset" data-p="'+k+'">'+esc(OPT_PRESETS[k].label)+'</button>'; }).join('')+'</div></div>'+
     '<div class="optsec"><h4>Obiettivi <span class="hint">scegline uno o più; l\'importanza decide quanto pesa ciascuno</span></h4>'+objs+'</div>'+
     '<div class="optsec"><h4>Vincoli da rispettare</h4>'+
@@ -45,7 +56,7 @@ function optModal(settings){
       '<div class="field"><label for="optMin">Minimo per fase<small>FTE</small></label><input type="text" id="optMin" class="num" inputmode="decimal" value="'+toIn(s.min)+'"></div>'+
       '<div class="field"><label for="optMax">Massimo per fase<small>FTE, vuoto = nessun limite</small></label><input type="text" id="optMax" class="num" inputmode="decimal" value="'+(s.max!=null?toIn(s.max):'')+'"></div>'+
       '<div class="field"><label for="optFrom">Ottimizza dal mese<small>i mesi prima restano come sono</small></label><select id="optFrom">'+keys.map(function(k,i){ return '<option value="'+i+'"'+(s.from===i?' selected':'')+'>'+mLabel(k)+'</option>'; }).join('')+'</select></div>'+
-      '<div class="field"><label for="optStep">Spostamenti di<small>quanto si può spostare alla volta</small></label><select id="optStep"><option value="1"'+(s.step===1?' selected':'')+'>1 FTE (persone intere)</option><option value="0.5"'+(s.step===0.5?' selected':'')+'>0,5 FTE</option><option value="0.25"'+(s.step===0.25?' selected':'')+'>0,25 FTE</option></select></div>'+
+      '<div class="field"><label for="optStep">Passo degli FTE<small>gli FTE di ogni fase sono multipli di questo valore</small></label><select id="optStep"><option value="1"'+(s.step===1?' selected':'')+'>1 FTE (persone intere)</option><option value="0.5"'+(s.step===0.5?' selected':'')+'>0,5 FTE</option></select></div>'+
     '</div>'+
     '<div class="optsec"><h4>Cosa non toccare</h4>'+tagRows+noTags+'<div class="hint" style="margin-top:2px">Spunta «fissa» per tenere ferma una singola fase; togli la spunta al team per escluderlo.</div>'+tl+'</div>';
   openModal('Ottimizza gli FTE', body, '<button class="btn" data-act="modal-close">Annulla</button><button class="btn primary" data-act="opt-run">Crea scenario ottimizzato</button>');
@@ -56,21 +67,20 @@ function optRun(){
   var src=cur(), s=optRead(), sel=$$('.optTeam').filter(function(c){ return c.checked; }).map(function(c){ return c.value; });
   if(!sel.length){ toast('Scegli almeno un team'); return; }
   src.optSettings=s; saveDraft();
-  var run=optStart(src, s, sel);
-  if(!run.moves){ closeModal(); openModal('Niente da ottimizzare', '<p class="note" style="margin:0">Con le scelte fatte non ci sono FTE che si possano spostare: controlla che i team abbiano almeno due fasi non bloccate, oppure consenti al totale del team di variare.</p>', '<button class="btn primary" data-act="modal-close">Chiudi</button>'); return; }
-  OPT.running=true; OPT.stop=false; var t0=performance.now();
-  openModal('Ottimizzazione in corso…', '<div class="optbar"><i id="optFill" style="width:2%"></i></div><div class="note" id="optInfo">Preparazione…</div>', '<button class="btn" data-act="opt-stop">Interrompi e usa quanto trovato</button>');
-  function slice(){
-    if(OPT.stop) return end(true);
-    var fin=run.step(40);
-    var f=$('#optFill'), inf=$('#optInfo'), q=run.info(); if(f) f.style.width=(run.progress()*100).toFixed(1)+'%';
-    if(inf) inf.textContent='Passata '+(q.pass+1)+' · '+NF0.format(q.evals)+' combinazioni valutate · '+(q.better?'miglioramento trovato':'ricerca in corso')+' · '+Math.round((performance.now()-t0)/1000)+' s';
-    if(fin) return end(false);
-    if(performance.now()-t0>60000) return end(true);
-    setTimeout(slice,0);
-  }
-  function end(early){
-    OPT.running=false; var res=run.finish(early), W=res.W, before=res.before, after=res.after, changes=res.changes;
+  OPT.running=true; var t0=performance.now();
+  openModal('Calcolo dell\'ottimo…', '<div class="optbar"><i id="optFill" style="width:100%;opacity:.35"></i></div><div class="note" id="optInfo">Preparazione del solver…</div>', '');
+  ensureSolver().then(function(solve){
+    var inf=$('#optInfo'); if(inf) inf.textContent='Calcolo in corso su tutto il periodo (al massimo 20 secondi)…';
+    setTimeout(function(){
+      var res; try{ res=optExact(src, s, sel, solve, {timeLimit:20}); }catch(err){ res={failed:true, status:String(err&&err.message||err)}; }
+      end(res);
+    }, 80);
+  }).catch(function(err){ OPT.running=false; closeModal(); openModal('Solver non disponibile', '<p class="note" style="margin:0">Non riesco ad avviare il calcolo ('+esc(String(err&&err.message||err))+'). Serve un browser recente (Chrome, Edge, Safari o Firefox aggiornati).</p>', '<button class="btn primary" data-act="modal-close">Chiudi</button>'); });
+  function end(res){
+    OPT.running=false;
+    if(res.empty){ closeModal(); openModal('Niente da ottimizzare', '<p class="note" style="margin:0">Con le scelte fatte non c\'è niente che si possa variare: scegli almeno un team con fasi interne, un team impostato su «Modificabili» oppure uno smistamento.</p>', '<button class="btn primary" data-act="modal-close">Chiudi</button>'); return; }
+    if(res.failed){ closeModal(); openModal('Calcolo non riuscito', '<p class="note" style="margin:0">Il solver non ha trovato una soluzione (stato: '+esc(res.status||'sconosciuto')+'). Prova a ridurre il periodo, a togliere qualche vincolo o a usare passi di 1 FTE.</p>', '<button class="btn primary" data-act="modal-close">Chiudi</button>'); return; }
+    var early=res.early, W=res.W, before=res.before, after=res.after, changes=res.changes;
     if(!changes.length){ closeModal(); openModal('Nessun miglioramento trovato', '<p class="note" style="margin:0">Con gli obiettivi e i vincoli scelti la distribuzione attuale degli FTE è già la migliore che ho trovato. Prova con spostamenti più piccoli, lascia variare il totale del team, togli qualche blocco o cambia obiettivo.</p>', '<button class="btn" data-act="opt-again">Cambia le scelte</button><button class="btn primary" data-act="modal-close">Chiudi</button>'); return; }
     var base=src.name.replace(/ – FTE ottimizzati( \(\d+\))?$/,'')+' – FTE ottimizzati', nm=base, i=2; while(S.models.some(function(x){return x.id!==src.id&&x.name===nm;})||S.models.some(function(x){return x.name===nm;})){ nm=base+' ('+i+')'; i++; }
     W.id=uid('m'); W.name=nm; W.ignored={}; W.optSettings=s; W.scenario={note:'Creato da «Ottimizza FTE»: '+optObjSummary(s), base:src.id, savedAt:null}; markSaved(W);
@@ -91,13 +101,14 @@ function optRun(){
     if(chk.noCrit!=null) cl.push([chk.noCrit,'Nessuna fase oltre la soglia di backlog'+(chk.noCrit?'':' ('+after.crit+' mesi-fase ancora oltre)')]);
     if(chk.target!=null) cl.push([chk.target,'Tutte le fasi entro il backlog obiettivo'+(chk.target?'':' ('+(after.crit+after.warn)+' mesi-fase ancora fuori)')]);
     if(chk.budget!=null) cl.push([chk.budget,'Costo totale entro '+fmt(s.budget)+' '+cu]);
+    var notesH=(res.notes&&res.notes.length)?'<div class="optsec"><h4>Da sapere</h4>'+res.notes.map(function(h){ return '<div class="hint">'+esc(h)+'</div>'; }).join('')+'</div>':'';
+    var solvH='<div class="hint">'+(early?'Soluzione migliore trovata entro il tempo massimo':'Ottimo trovato')+' in '+(res.solver.ms/1000).toFixed(1).replace('.',',')+' s · '+NF0.format(res.solver.vars)+' variabili, di cui '+NF0.format(res.solver.ints)+' intere.</div>';
     var hintH=(res.hints&&res.hints.length)?'<div class="optsec"><h4>Perché resta del backlog</h4>'+res.hints.map(function(h){ return '<div class="hint">'+esc(h)+'</div>'; }).join('')+'</div>':'';
     var chkH=cl.length?'<div class="optsec"><h4>Vincoli</h4>'+cl.map(function(c){ return '<div class="'+(c[0]?'c-ok':'c-crit')+'">'+(c[0]?'✓':'✗')+' '+esc(c[1])+'</div>'; }).join('')+(cl.some(function(c){return !c[0];})?'<div class="hint">Non è stato possibile rispettare tutti i vincoli con le risorse a disposizione: prova ad ammettere una variazione del totale del team o a togliere dei blocchi.</div>':'')+'</div>':'';
     var ch='<div class="tscroll" style="max-height:220px"><table class="grid" style="width:100%"><thead><tr><th class="l">Fase</th><th class="l">Spostamenti (attuale → ottimizzato)</th></tr></thead><tbody>'+
       changes.map(function(c){ return '<tr><td class="l"><b>'+esc(c.name)+'</b><br><span class="hint">'+esc(c.team)+'</span></td><td class="l" style="white-space:normal">'+c.c.map(function(z){ return mLabel(z[0])+': '+fmtS(z[1])+' → <b>'+fmtS(z[2])+'</b>'; }).join(' · ')+'</td></tr>'; }).join('')+'</tbody></table></div>';
-    openModal('Scenario «'+nm+'» creato', '<div class="hint" style="margin:0">Obiettivi: '+esc(optObjSummary(s))+'</div>'+(early?'<p class="note warn" style="margin:0">Ricerca interrotta: lo scenario contiene i miglioramenti trovati fino a quel momento.</p>':'')+tbl+chkH+hintH+'<div class="hint">Le fasi ottimizzate passano a «FTE fissi» con i valori mese per mese.'+(s.vary>0?' Dove il totale del team è cambiato, anche il totale del team è stato aggiornato.':' Totali dei team invariati ogni mese.')+'</div>'+ch,
+    openModal('Scenario «'+nm+'» creato', '<div class="hint" style="margin:0">Obiettivi: '+esc(optObjSummary(s))+'</div>'+(early?'<p class="note warn" style="margin:0">Il calcolo si è fermato al tempo massimo: lo scenario contiene la soluzione migliore trovata, che potrebbe non essere l\'ottimo.</p>':'')+tbl+chkH+hintH+notesH+solvH+'<div class="hint">Le fasi ottimizzate passano a «FTE fissi» con i valori mese per mese.'+(s.vary>0?' Dove il totale del team è cambiato, anche il totale del team è stato aggiornato.':' Totali dei team invariati ogni mese.')+'</div>'+ch,
       '<button class="btn" data-act="modal-close">Resta sul modello attuale</button><button class="btn primary" data-act="opt-open">Apri lo scenario ottimizzato</button>');
     var md=$('#modalRoot .modal'); if(md) md.classList.add('wide');
   }
-  setTimeout(slice,30);
 }

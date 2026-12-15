@@ -16,11 +16,11 @@ function build(){
   m.teams.push({id:'tin',name:'Inhouse',kind:'fte',fte:2,fteByMonth:{},resMode:'fixed',costMode:'fte',cost:4000},{id:'tte',name:'Temps',kind:'fte',fte:0,fteByMonth:{},resMode:'flex',maxAdd:6,costMode:'fte',cost:3000});
   return C.normModel(m);
 }
+(async()=>{ const SOLVE=await require('../lib/solver')();
 const m=build(); const R0=C.simulate(m); const bl0=R0.months[5].nodes[m.nodes.find(n=>n.name==='POST Temps').id].bEnd+R0.months[5].nodes[m.nodes.find(n=>n.name==='POST Inhouse').id].bEnd;
 assert.ok(bl0>1000,'backlog grows without temps: '+bl0);
 const S={obj:{cost:{on:true,w:'M'},bl:{on:true,w:'H'}},noCrit:true,target:false,budget:null,vary:0,step:0.5,min:0,max:null,from:0,lockTags:{},lockPhases:{},teams:{}};
-const run=C.optStart(m,S,['tin','tte']); assert.ok(run.moves>0,'hire moves exist');
-while(!run.step(200)){} const res=run.finish();
+const res=C.optExact(m,S,['tin','tte'],SOLVE); assert.ok(res.W,'solved');
 const W=res.W, tt=W.teams.find(t=>t.id==='tte'); const cum=Object.values(tt.hires).reduce((a,b)=>a+b,0);
 assert.ok(cum>0 && cum<=6,'temps hired: '+cum); Object.values(tt.hires).forEach(v=>assert.ok(Number.isInteger(v)&&v>0));
 assert.ok(res.after.blEnd<res.before.blEnd*0.5,'backlog drops: '+res.before.blEnd+' -> '+res.after.blEnd);
@@ -31,14 +31,16 @@ const ti=W.teams.find(t=>t.id==='tin'); near(ti.fte,2); assert.ok(!ti.hires||!Ob
 // hires follow the learning curve: the first hire month is not at full productivity
 const first=Object.keys(tt.hires).sort()[0]; near(C.teamTotal(tt,first,W), C.hiresProd(W,tt,first)); assert.ok(C.teamHead(tt,first)>C.teamTotal(tt,first,W)-1e-9);
 // max respected; with maxAdd 1 at most 1 temp
-const m1=build(); m1.teams.find(t=>t.id==='tte').maxAdd=1; const r1=C.optStart(m1,S,['tin','tte']); while(!r1.step(200)){} const w1=r1.finish().W; assert.ok(Object.values(w1.teams.find(t=>t.id==='tte').hires).reduce((a,b)=>a+b,0)<=1);
+const m1=build(); m1.teams.find(t=>t.id==='tte').maxAdd=1; const w1=C.optExact(m1,S,['tin','tte'],SOLVE).W; assert.ok(Object.values(w1.teams.find(t=>t.id==='tte').hires).reduce((a,b)=>a+b,0)<=1);
 // a fixed team is never hired into, even if it is selected
-const m2=build(); m2.teams.find(t=>t.id==='tte').resMode='fixed'; const r2=C.optStart(m2,S,['tin','tte']); assert.ok(!r2.moves,'no moves for fixed teams');
+const m2=build(); m2.teams.find(t=>t.id==='tte').resMode='fixed'; const r2=C.optExact(m2,S,['tin','tte'],SOLVE); assert.ok(!Object.keys((r2.W.teams.find(t=>t.id==='tte').hires)||{}).length,'no hires for fixed teams');
 console.log('opt-hires ok');
 // fixed split (no router): backlog stays in the in-house phase, and the optimiser explains why
 { const m=build(); const ed=m.edges; const rtn=m.nodes.find(n=>n.type==='router'); const inp=m.nodes.find(n=>n.type==='input'); const A=m.nodes.find(n=>n.name==='POST Inhouse'), B=m.nodes.find(n=>n.name==='POST Temps');
   m.nodes=m.nodes.filter(n=>n!==rtn); m.edges=ed.filter(e=>e.from!==rtn.id&&e.to!==rtn.id);
   const E=(f,t,p,pct)=>({id:C.uid('e'),from:f.id,to:t.id,pct,lag:0,pctByMonth:{},prio:p}); m.edges.push(E(inp,A,0,70),E(inp,B,1,30));
-  const r=C.optStart(C.normModel(m),S,['tin','tte']); while(!r.step(200)){} const res=r.finish();
-  assert.ok(res.hints.length>0,'hint explains the fixed split'); assert.ok(/smistamento/.test(res.hints[0])); }
+  const res=C.optExact(C.normModel(m),S,['tin','tte'],SOLVE);
+  assert.ok(res.hints.some(h=>/smistamento/.test(h)),'hint explains the fixed split'); }
 console.log('opt-hires hints ok');
+
+})().catch(e=>{ console.error(e); process.exit(1); });

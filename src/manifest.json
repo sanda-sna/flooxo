@@ -8,7 +8,8 @@
   "simulation.js",
   "costs.js",
   "scenarios.js",
-  "optimizer.js"
+  "optimizer.js",
+  "optlp.js"
  ],
  "app": [
   "bootstrap.js",

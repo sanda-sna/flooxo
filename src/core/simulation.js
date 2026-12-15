@@ -15,11 +15,11 @@ function simulate(m){
         if(ru.mode==='item') own=rate;
         else if(ru.mode==='fte' && fte[id]>0 && cap[id]>0 && isFinite(cap[id])) own=rate*fte[id]/cap[id];   // costo per item equivalente degli FTE
         else if(ru.mode==='month' && cap[id]>0 && isFinite(cap[id])) own=rate/cap[id]; } }
-      if(n.type==='router'){ var o=routerOrder(id); s=o.length?unitCost(o[0].to):0; }
+      if(n.type==='router'){ var o=routerOrder(id); if(hasPlan(n,o,k)){ var sp=0; o.forEach(function(e){ sp+=planAt(e,k)||0; }); o.forEach(function(e){ s+= sp>0 ? (planAt(e,k)||0)/sp*unitCost(e.to) : 0; }); } else s=o.length?unitCost(o[0].to):0; }
       else g.outE[id].forEach(function(e){ s+=pctAt(e,k)/100*unitCost(e.to); });
       return (ucM[id]=own+s); }
     function routerOrder(id){ if(roM[id]) return roM[id]; var n=byId[id], o=routerOuts(g,id);
-      if(n.mode==='auto') o=o.map(function(e,i){ return {e:e,i:i,c:unitCost(e.to)}; }).sort(function(a,b){ return (a.c-b.c)||(a.i-b.i); }).map(function(x){ return x.e; });
+      if(n.mode==='auto' || (n.mode==='plan' && n.planFallback==='auto')) o=o.map(function(e,i){ return {e:e,i:i,c:unitCost(e.to)}; }).sort(function(a,b){ return (a.c-b.c)||(a.i-b.i); }).map(function(x){ return x.e; });
       return (roM[id]=o); }
     m.nodes.forEach(function(n){
       if(n.type!=='phase') return;
@@ -59,6 +59,11 @@ function simulate(m){
         else g.inE[id].forEach(function(e){ inf += eFlow(e); });
         if(n.type==='router'){
           var rem=inf, ro=routerOrder(id), fl=fillAt(n,k)/100;
+          if(hasPlan(n,ro,k)){      /* ripartizione calcolata dall'ottimizzazione: percentuali del mese sul flusso in ingresso */
+            var spl=0; ro.forEach(function(e){ spl+=planAt(e,k)||0; });
+            ro.forEach(function(e){ var a2 = spl>0 ? inf*(planAt(e,k)||0)/spl : 0; delta=Math.max(delta, Math.abs(a2-(alloc[e.id]||0))); alloc[e.id]=a2; if(pools.length) offer[e.id]=a2; });
+            ro=[];
+          }
           ro.forEach(function(e,i){
             var a, tn=byId[e.to]; if(pools.length){ delta=Math.max(delta, Math.abs(rem-(offer[e.id]||0))); offer[e.id]=rem; }
             if(i===ro.length-1) a=rem;
@@ -119,6 +124,8 @@ function mv(map,k){ return (map && map[k]!=null && map[k]!=='') ? +map[k] : null
 function nOv(map){ return map ? Object.keys(map).length : 0; }
 function prodAt(n,k){ var v=mv(n.prodByMonth,k); return v!=null ? v : (+n.prod||0); }
 function transitAt(e,k){ var v=mv(e.transitByMonth,k); return v!=null ? v : (+e.transit||0); }
+function planAt(e,k){ var v=e.planByMonth&&e.planByMonth[k]; return (v!=null&&isFinite(+v)) ? +v : null; }
+function hasPlan(n,outs,k){ if(n.mode!=='plan') return false; for(var i=0;i<outs.length;i++){ if(planAt(outs[i],k)!=null) return true; } return false; }
 function pctAt(e,k){ var v=mv(e.pctByMonth,k); return v!=null ? v : (+e.pct||0); }
 function absBase(m,n,k){ if(n && n.absent!=null) return +n.absent; var v=mv(m.absentByMonth,k); return v!=null ? v : (+m.absent||0); }
 function teamByName(m,name){ if(!name||!m.teams) return null; var key=String(name).trim().toLowerCase(); if(!key) return null; for(var i=0;i<m.teams.length;i++){ if(m.teams[i].name.trim().toLowerCase()===key) return m.teams[i]; } return null; }
@@ -155,7 +162,7 @@ function resolveFte(m,k){
     else { res[n.id]=fixedFte(n,k); g.used+=res[n.id]; }
   });
   /* i temps assunti arrivano alle fasi del team: a quelle che prendono «il resto», altrimenti in parti uguali a tutte le fasi del team */
-  Object.keys(groups).forEach(function(id){ var g=groups[id]; if(g.rest.length) return; var hp=hiresProd(m,g.t,k); if(!(hp>0)) return;
+  Object.keys(groups).forEach(function(id){ var g=groups[id]; if(g.rest.length || g.t.hiresPlan) return; var hp=hiresProd(m,g.t,k); if(!(hp>0)) return;
     var ids=m.nodes.filter(function(n){ return n.type==='phase'&&n.capMode==='calc'&&teamOf(m,n)===g.t&&(n.fteMode||'fixed')!=='share'; }).map(function(n){ return n.id; }); ids.forEach(function(nid){ res[nid]=(res[nid]||0)+hp/ids.length; }); });
   Object.keys(groups).forEach(function(id){ var g=groups[id]; if(!g.rest.length) return; var each=Math.max(0, teamTotal(g.t,k,m)-g.used)/g.rest.length; g.rest.forEach(function(nid){ res[nid]=each; }); });
   return res;
