@@ -34,7 +34,7 @@ function optModal(settings){
     return '<div class="optteam"><label class="chk"><input type="checkbox" class="optTeam" value="'+esc(t.id)+'"'+(s.teams[t.id]===false?'':' checked')+'> <b>Team «'+esc(t.name)+'»</b></label><div class="optph">'+
       ph.map(function(n){ return '<label class="chk"><input type="checkbox" class="optLock" value="'+esc(n.id)+'"'+(s.lockPhases[n.id]?' checked':'')+'> fissa · '+esc(n.name)+(n.resTag?' <span class="hint">('+esc(n.resTag)+')</span>':'')+'</label>'; }).join('')+'</div></div>'; }).join('');
   var noTags = !Object.keys(tags).length ? '<div class="hint">Per bloccare gruppi di fasi insieme (es. tutti i «Temps») assegna loro lo stesso «Tipo di risorsa» nel pannello della fase.</div>' : '';
-  var body='<p class="note" style="margin:0">Il risultato è un <b>nuovo scenario</b>: quello attuale non viene modificato. Volumi, capacità esterne, percentuali e smistamenti restano fissi; si spostano FTE tra le fasi dello stesso team, mese per mese.</p>'+
+  var body='<p class="note" style="margin:0">Il risultato è un <b>nuovo scenario</b>: quello attuale non viene modificato. Volumi, capacità esterne, percentuali e smistamenti restano fissi; si spostano FTE tra le fasi dello stesso team, mese per mese. Nei team impostati su <b>Modificabili</b> (con almeno una fase che prende «il resto» del team) si <b>aggiungono temps interi</b> dove serve, fino al massimo del team e con la curva di apprendimento; il loro costo conta dal mese di ingresso.</p>'+
     '<div class="optsec"><h4>Parti da una scelta rapida</h4><div class="optpre">'+Object.keys(OPT_PRESETS).map(function(k){ return '<button class="btn sm" data-act="opt-preset" data-p="'+k+'">'+esc(OPT_PRESETS[k].label)+'</button>'; }).join('')+'</div></div>'+
     '<div class="optsec"><h4>Obiettivi <span class="hint">scegline uno o più; l\'importanza decide quanto pesa ciascuno</span></h4>'+objs+'</div>'+
     '<div class="optsec"><h4>Vincoli da rispettare</h4>'+
@@ -57,7 +57,7 @@ function optRun(){
   if(!sel.length){ toast('Scegli almeno un team'); return; }
   src.optSettings=s; saveDraft();
   var run=optStart(src, s, sel);
-  if(!run.groups || !run.moves){ closeModal(); openModal('Niente da ottimizzare', '<p class="note" style="margin:0">Con le scelte fatte non ci sono FTE che si possano spostare: controlla che i team abbiano almeno due fasi non bloccate, oppure consenti al totale del team di variare.</p>', '<button class="btn primary" data-act="modal-close">Chiudi</button>'); return; }
+  if(!run.moves){ closeModal(); openModal('Niente da ottimizzare', '<p class="note" style="margin:0">Con le scelte fatte non ci sono FTE che si possano spostare: controlla che i team abbiano almeno due fasi non bloccate, oppure consenti al totale del team di variare.</p>', '<button class="btn primary" data-act="modal-close">Chiudi</button>'); return; }
   OPT.running=true; OPT.stop=false; var t0=performance.now();
   openModal('Ottimizzazione in corso…', '<div class="optbar"><i id="optFill" style="width:2%"></i></div><div class="note" id="optInfo">Preparazione…</div>', '<button class="btn" data-act="opt-stop">Interrompi e usa quanto trovato</button>');
   function slice(){

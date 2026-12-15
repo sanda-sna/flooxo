@@ -56,11 +56,17 @@ function optStart(src, S, teamIds){
   S=normOpt(S);
   var W=normModel(clone(src)), keys=monthKeys(W.start,W.months), byId={}; W.nodes.forEach(function(n){ byId[n.id]=n; });
   var minG = S.vary>0 ? 1 : 2;
+  /* team «modificabili» in FTE: invece di spostare FTE, l'ottimizzazione aggiunge temps interi (curva di apprendimento, massimo del team).
+     I temps arrivano alle fasi del team che prendono «il resto» degli FTE del team. */
+  var hireTeams=teamIds.map(function(id){ return W.teams.filter(function(x){ return x.id===id; })[0]; }).filter(function(t){ return t && t.resMode==='flex' && t.kind!=='cap' && t.maxAdd>0 && teamCalcPhases(W,t).some(function(n){ return n.fteMode==='rest'; }); });
+  var isHire={}; hireTeams.forEach(function(t){ isHire[t.id]=1; t.hires=t.hires||{}; });
+  teamIds=teamIds.filter(function(id){ return !isHire[id]; });
   var groups=teamIds.map(function(id){ var t=W.teams.filter(function(x){ return x.id===id; })[0]; return t ? {t:t, ids:teamCalcPhases(W,t).map(function(n){ return n.id; })} : null; }).filter(function(g){ return g && g.ids.length>=minG; });
   var init={}, tot0=[]; keys.forEach(function(k){ var rf=resolveFte(W,k); groups.forEach(function(g){ g.ids.forEach(function(id){ (init[id]=init[id]||{})[k]=rf[id]||0; }); }); });
   groups.forEach(function(g,gi){ tot0[gi]={}; keys.forEach(function(k){ tot0[gi][k]=g.ids.reduce(function(a,id){ return a+init[id][k]; },0); }); });
   groups.forEach(function(g){ g.ids.forEach(function(id){ var n=byId[id]; n.fteMode='fixed'; n.fteByMonth={}; keys.forEach(function(k){ n.fteByMonth[k]=init[id][k]; }); }); });
-  var allIds=[]; groups.forEach(function(g){ allIds=allIds.concat(g.ids); });
+  var allIds=[]; groups.forEach(function(g){ allIds=allIds.concat(g.ids); }); hireTeams.forEach(function(t){ teamCalcPhases(W,t).forEach(function(n){ allIds.push(n.id); }); });
+  var hire0={}; hireTeams.forEach(function(t){ hire0[t.id]=JSON.parse(JSON.stringify(t.hires)); });
   function locked(id){ var n=byId[id]; return !!(S.lockPhases[id] || (n.resTag && S.lockTags[n.resTag])); }
   function evalAll(){ var R=simulate(W); return optAll(W,R,computeCosts(W,R),allIds); }
   var before=evalAll(), startScore=optScore(before,before,S), best=startScore;
@@ -68,15 +74,22 @@ function optStart(src, S, teamIds){
     keys.forEach(function(k,ki){ if(ki<S.from) return;
       free.forEach(function(a){ free.forEach(function(b){ if(a!==b) moves.push([k,a,b,gi]); }); });
       if(S.vary>0) free.forEach(function(id){ moves.push([k,null,id,gi]); moves.push([k,id,null,gi]); }); }); });
+  hireTeams.forEach(function(t){ keys.forEach(function(k,ki){ if(ki<S.from) return; moves.push(['H',t,k,1]); moves.push(['H',t,k,-1]); }); });
+  function hireCum(t){ var s=0; Object.keys(t.hires).forEach(function(k){ s+=t.hires[k]; }); return s; }
   function groupTotal(gi,k){ return groups[gi].ids.reduce(function(a,id){ return a+byId[id].fteByMonth[k]; },0); }
   function apply(mv,d){
+    if(mv[0]==='H'){ if(Math.abs(d-S.step)>1e-9) return false; var t=mv[1], k=mv[2], dd=mv[3], c=t.hires[k]||0;
+      if(c+dd<0) return false; if(dd>0 && hireCum(t)+dd>t.maxAdd) return false;
+      if(c+dd===0) delete t.hires[k]; else t.hires[k]=c+dd; return true; }
     var k=mv[0], a=mv[1]&&byId[mv[1]], b=mv[2]&&byId[mv[2]], gi=mv[3];
     if(a && a.fteByMonth[k]-d < S.min-1e-9) return false;
     if(b && S.max && b.fteByMonth[k]+d > S.max+1e-9) return false;
     if(!a || !b){ var nt=groupTotal(gi,k)+(b?d:-d), v=S.vary/100; if(nt>tot0[gi][k]*(1+v)+1e-9 || nt<tot0[gi][k]*(1-v)-1e-9) return false; }
     if(a) a.fteByMonth[k]-=d; if(b) b.fteByMonth[k]+=d; return true;
   }
-  function undo(mv,d){ var k=mv[0], a=mv[1]&&byId[mv[1]], b=mv[2]&&byId[mv[2]]; if(a) a.fteByMonth[k]+=d; if(b) b.fteByMonth[k]-=d; }
+  function undo(mv,d){
+    if(mv[0]==='H'){ var t=mv[1], k=mv[2], dd=mv[3], c=t.hires[k]||0; if(c-dd===0) delete t.hires[k]; else t.hires[k]=c-dd; return; }
+    var k=mv[0], a=mv[1]&&byId[mv[1]], b=mv[2]&&byId[mv[2]]; if(a) a.fteByMonth[k]+=d; if(b) b.fteByMonth[k]-=d; }
   var deltas=[S.step*8, S.step*4, S.step*2, S.step], pass=0, mi=0, di=0, improved=false, evals=0, done=false;
   function step(ms){
     var tEnd=Date.now()+ms;
@@ -99,11 +112,13 @@ function optStart(src, S, teamIds){
         if(changed) n.note=(n.note?n.note+' · ':'')+'Scenario ottimizzato: FTE ridistribuiti nel team «'+g.t.name+'»'+(S.vary>0?' (totale variabile entro ±'+S.vary+'%).':' (totale invariato).'); });
       if(S.vary>0) keys.forEach(function(k){ var s=r2(g.ids.reduce(function(a,id){ var n=byId[id]; return a+(n.fteByMonth[k]!=null?n.fteByMonth[k]:n.fte); },0)); if(Math.abs(s-tot0[gi][k])>1e-6){ g.t.fteByMonth=g.t.fteByMonth||{}; g.t.fteByMonth[k]=s; } });
     });
+    hireTeams.forEach(function(t){ var cum=hireCum(t); var any=keys.some(function(k){ return (t.hires[k]||0)!==((hire0[t.id]||{})[k]||0); }); if(any) t.note=(t.note?t.note+' · ':'')+'Scenario ottimizzato: '+cum+' temps in ingresso (massimo '+t.maxAdd+').'; });
     var after=evalAll(), changes=[];
+    hireTeams.forEach(function(t){ var c=keys.map(function(k){ var a0=(hire0[t.id]||{})[k]||0, a1=t.hires[k]||0; return a0!==a1?[k,a0,a1]:null; }).filter(Boolean); if(c.length) changes.push({team:t.name, name:'Temps in ingresso (interi)', c:c}); });
     groups.forEach(function(g){ g.ids.forEach(function(id){ var n=byId[id], c=keys.map(function(k){ var a0=init[id][k], a1=(n.fteByMonth[k]!=null?n.fteByMonth[k]:n.fte); return Math.abs(a1-a0)>1e-6?[k,a0,a1]:null; }).filter(Boolean); if(c.length) changes.push({team:g.t.name, name:n.name, c:c}); }); });
-    return {W:W, S:S, before:before, after:after, changes:changes, early:!!early, groups:groups.length, moves:moves.length,
+    return {W:W, S:S, before:before, after:after, changes:changes, early:!!early, groups:groups.length+hireTeams.length, moves:moves.length,
       checks:{noCrit:S.noCrit&&!S.target ? after.crit===0 : null, target:S.target ? (after.crit+after.warn===0) : null, budget:(S.budget>0&&after.cost!=null) ? after.cost<=S.budget+1e-6 : null}};
   }
-  return {step:step, progress:progress, info:info, finish:finish, groups:groups.length, moves:moves.length};
+  return {step:step, progress:progress, info:info, finish:finish, groups:groups.length+hireTeams.length, moves:moves.length};
 }
 
