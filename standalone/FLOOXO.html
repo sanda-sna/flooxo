@@ -1042,7 +1042,7 @@ function optExact(src, S, teamIds, solve, opts){
   function slack(key){ return V(key, 0, null, false); }
 
   var st = [];               // st[t][id] = {inflow, out, b, cap, f}
-  var hv = {}, aVar = {}, Nvar = {}, fvar = {}, shareVar = {}, slackInfo = [], poolList = [];
+  var uvars = [], hv = {}, aVar = {}, Nvar = {}, fvar = {}, shareVar = {}, slackInfo = [], poolList = [];
   var maxFtePhase = S.max != null ? S.max : null;
 
   function pastProd(t, k){ var p = 0; Object.keys(t.hires || {}).forEach(function(j){ if(from > 0 && j < keys[from] && j <= k) p += (+t.hires[j] || 0) * learnAt(W, monthIndex(j, k)); }); return p; }
@@ -1120,13 +1120,14 @@ function optExact(src, S, teamIds, solve, opts){
         else capX = X(0);
         perDay = days > 0 ? sc(capX, 1 / days) : X(0);
       }
+      if(opts.virtual){ var uvn = V('u|' + id + '|' + t, 0, null, false); add(capX, xv(uvn)); uvars.push({id:id, t:t, n:uvn, pd:pd}); }   // capacità «virtuale»: serve a misurare quanta ne mancherebbe
       var ov0 = V('o|' + id + '|' + t, 0, null, false), bvv = V('b|' + id + '|' + t, 0, null, false);
       rec.out = xv(ov0); rec.b = xv(bvv); rec.cap = capX;
       var r1 = add(xv(ov0), capX, -1); row(r1, '<=', 0);                                   // lavorato ≤ capacità
       var bal = add(xv(bvv), bprev, -1); add(bal, inflow, -1); add(bal, xv(ov0), 1); row(bal, '=', 0);   // b = b_prec + arrivi − lavorato
       /* il lavoro non resta fermo: il motore lavora tutto ciò che la capacità consente (lavorato = min(in coda + arrivi, capacità)).
          y = 1 significa «capacità satura», y = 0 «tutto lavorato, backlog zero». */
-      { var yv = V('y|' + id + '|' + t, 0, 1, true), Mc, Mb = totalVol + 1;
+      if(!opts.virtual){ var yv = V('y|' + id + '|' + t, 0, 1, true), Mc, Mb = totalVol + 1;
         if(md === 'calc') Mc = pd * Math.max(1, (fvar[id + '|' + t] != null ? vars[+fvar[id + '|' + t].slice(1)].ub * step : (rf0[t][id] || 0)));
         else if(md === 'fixed') Mc = fixedCap(n, k) + (tm && isCapT[tm.id] ? tm.maxAdd : capAddAt(tm, k));
         else Mc = (tm && isCapTeam(tm)) ? teamCap(tm, k) + (isCapT[tm.id] ? tm.maxAdd : 0) : 0;
@@ -1221,6 +1222,7 @@ function optExact(src, S, teamIds, solve, opts){
   var SCALE = 1 / med, pen = 1e3;
   var objF = {}; Object.keys(T).forEach(function(kk){ objF[kk] = T[kk] * SCALE; });
   slackInfo.forEach(function(s){ objF[s.n] = (objF[s.n] || 0) + pen; });
+  uvars.forEach(function(u){ objF[u.n] = (objF[u.n] || 0) + 5; });
   if(S.budget > 0 && hasCost){
     var rb = add(cp(costTot), ctgTot); var sb = V('slBudget', 0, null, false); add(rb, xv(sb), -1); row(rb, '<=', S.budget - histCost);
     objF[sb] = (objF[sb] || 0) + pen * SCALE / Math.max(before.cost || 1, 1) * 10;
@@ -1243,6 +1245,10 @@ function optExact(src, S, teamIds, solve, opts){
   var ms = Date.now() - t0ms, status = res && res.Status || 'Errore';
   if(!res || !res.Columns || (status !== 'Optimal' && !/time|limit|iter/i.test(status) )) return {failed:true, status:status, info:info, ms:ms};
   var sol = {}; Object.keys(res.Columns).forEach(function(nm){ sol[nm] = res.Columns[nm].Primal || 0; });
+  if(opts.virtual){
+    var needs = {}; uvars.forEach(function(u){ var x = sol[u.n] || 0; if(x > 0.5){ var o = needs[u.id] = needs[u.id] || {id:u.id, months:[], pd:u.pd}; o.months.push([keys[u.t], x]); } });
+    return {needs:needs};
+  }
   function RV(key){ return vname[key] != null ? (sol[vname[key]] || 0) : 0; }
   function rnd(x){ return Math.round(x * 1e6) / 1e6; }
 
@@ -1294,8 +1300,37 @@ function optExact(src, S, teamIds, solve, opts){
 
   /* ---- controlli e segnalazioni ---- */
   var hints = [];
-  var viol = {}; slackInfo.forEach(function(s){ var x = sol[s.n] || 0; if(x > 0.5){ var nd = byId[s.id]; (viol[s.id] = viol[s.id] || {name:nd.name || 'fase', n:0, max:0}); viol[s.id].n++; viol[s.id].max = Math.max(viol[s.id].max, x); } });
-  Object.keys(viol).forEach(function(id){ var v = viol[id]; hints.push('«' + v.name + '» resta sopra la soglia di backlog in ' + v.n + (v.n === 1 ? ' mese' : ' mesi') + ' (fino a ' + Math.round(v.max) + ' item oltre): con i limiti impostati (FTE e temps massimi, capacità esterna, team non modificabili) non si riesce a rispettarla.'); });
+  var viol = {}; slackInfo.forEach(function(s){ var x = sol[s.n] || 0; if(x > 0.5){ var nd = byId[s.id]; (viol[s.id] = viol[s.id] || {name:nd.name || 'fase', n:0, max:0, ts:[]}); viol[s.id].n++; viol[s.id].ts.push(s.t); viol[s.id].max = Math.max(viol[s.id].max, x); } });
+  var needs = null;
+  if(Object.keys(viol).length && !opts.noNeeds){ try{ var vr = optExact(src, S, teamIds, solve, {timeLimit:8, virtual:true, noNeeds:true}); needs = vr && vr.needs; }catch(_){ needs = null; } }
+  var bottle = [];
+  Object.keys(viol).forEach(function(id){
+    var v = viol[id], n = byId[id], tm = teamOf(W, n), why = [];
+    if(n.capMode === 'calc'){
+      if(!tm) why.push('non appartiene a nessun team, quindi l\'ottimizzazione non può cambiarle gli FTE (collegala a un team nella scheda «Team»)');
+      else if(!fteSel[tm.id]) why.push('il suo team «' + tm.name + '» è escluso dalla finestra di ottimizzazione');
+      else if(lockedPh(n)) why.push('la fase è bloccata («fissa»): non le si possono dare più FTE');
+      else {
+        var satM = v.ts.filter(function(t){ var a = val(teamAllocE[t][tm.id], sol), cap = val(NE[t][tm.id], sol) + val(prodHE[t][tm.id], sol); return a >= cap - step - 1e-6; }).length;
+        if(satM) why.push('il team «' + tm.name + '» usa già tutti i suoi FTE in ' + satM + ' di questi mesi');
+        if(!isHire[tm.id]){ if(tm.resMode !== 'flex') why.push('il team non è «Modificabile»: impostalo su Modificabili con un massimo di temps per poterlo ampliare'); else if(!(tm.maxAdd > 0)) why.push('il team è «Modificabile» ma il massimo di temps è 0'); }
+        else { var cum = pastHeadAll(tm); for(var s5 = from; s5 < L; s5++) cum += Math.round(RV('h|' + tm.id + '|' + s5)); if(cum >= tm.maxAdd) why.push('ha già raggiunto il massimo di ' + tm.maxAdd + ' temps'); }
+        if(S.vary === 0 && satM) why.push('il totale degli FTE del team è fisso (puoi consentire una variazione in percentuale)');
+        if(S.max != null) why.push('il massimo per fase è ' + S.max + ' FTE');
+      }
+    } else if(n.capMode === 'fixed' || n.capMode === 'pool'){
+      if(!tm) why.push('la sua capacità è fissa e la fase non è collegata a un team');
+      else if(!teamsSel[tm.id]) why.push('il team «' + tm.name + '» è escluso dalla finestra di ottimizzazione');
+      else if(tm.resMode !== 'flex') why.push('la sua capacità è fissa: imposta il team «' + tm.name + '» su «Modificabili» con un massimo di capacità aggiungibile');
+      else if(!(tm.maxAdd > 0)) why.push('il team «' + tm.name + '» è «Modificabile» ma il massimo aggiungibile è 0');
+      else if(isCapT[tm.id]){ var atMax = v.ts.filter(function(t){ return RV('a|' + tm.id + '|' + t) >= tm.maxAdd - 0.5; }).length; if(atMax) why.push('la capacità aggiunta al team «' + tm.name + '» è già al massimo (' + tm.maxAdd + ' item/mese) in ' + atMax + ' mesi'); }
+    }
+    var nd = needs && needs[id], extra = '';
+    if(nd){ var mx = Math.max.apply(null, nd.months.map(function(z){ return z[1]; })), tot = nd.months.reduce(function(a, z){ return a + z[1]; }, 0);
+      extra = ' Per rispettare la soglia servirebbe circa +' + Math.round(mx) + ' item di capacità nel mese più critico (' + Math.round(tot) + ' in tutto sul periodo' + (nd.pd > 0 ? ', circa +' + (mx / nd.pd).toFixed(1).replace('.', ',') + ' FTE' : '') + ').'; }
+    if(!why.length && !nd) why.push('i volumi in arrivo superano ciò che le risorse a disposizione riescono a lavorare');
+    hints.push('«' + v.name + '» resta sopra la soglia di backlog in ' + v.n + (v.n === 1 ? ' mese' : ' mesi') + ' (fino a ' + Math.round(v.max) + ' item oltre).' + (why.length ? ' Perché: ' + why.join('; ') + '.' : '') + extra);
+  });
   try{ var Ra=R1, seen={};
       W.nodes.forEach(function(P){ if(P.type!=='phase') return; var bad=Ra.months.some(function(r){ var st=phaseStatus(r.nodes[P.id],W); return st==='crit'||st==='warn'; }); if(!bad) return;
         W.edges.forEach(function(e){ if(e.to!==P.id) return; var N=Ra.g.byId[e.from]; if(!N||N.type==='router') return; var sib=W.edges.filter(function(x){ return x.from===N.id && x.to!==P.id && Ra.g.byId[x.to] && Ra.g.byId[x.to].type==='phase'; }); if(!sib.length) return;
@@ -1309,8 +1344,9 @@ function optExact(src, S, teamIds, solve, opts){
   var dbgCost = costE.map(function(e, t){ return e ? [keys[t], Math.round(val(e, sol)), Math.round(C1.months[t].total)] : null; }).filter(Boolean);
   var dbgB = []; for(var tq = from; tq < L; tq++) W.nodes.forEach(function(n){ if(n.type==='phase' && st[tq][n.id] && st[tq][n.id].b){ var pb=val(st[tq][n.id].b,sol), sb=R1.months[tq].nodes[n.id].bEnd; if(Math.abs(pb-sb)>0.3) dbgB.push([n.name, keys[tq], +pb.toFixed(2), +sb.toFixed(2)]); } });
   var dbgSl = slackInfo.map(function(s){ return [byId[s.id].name, keys[s.t], +(sol[s.n]||0).toFixed(3)]; }).filter(function(z){ return z[2] > 1e-4; });
+  if(S.noCrit && !S.target && after.warn > 0) notes.push('Con «Nessuna fase oltre la soglia» il backlog può restare fino a ' + (+W.threshold || 0) + ' giorni di lavoro di ogni fase (la soglia del modello): ' + after.warn + ' mesi-fase sono in questa fascia. Per azzerarlo scegli «Tutte le fasi entro il backlog obiettivo».');
   var groups = fteTeams.length + capTeams.length;
-  return {W:W, S:S, hints:hints.slice(0, 4), notes:notes, before:before, after:after, changes:changes, early:/time|limit/i.test(status), groups:groups, dbg:dbgCost, dbgSl:dbgSl, dbgB:dbgB, solver:{status:status, ms:ms, vars:info.vars, ints:info.ints, rows:info.rows, objective:res.ObjectiveValue},
+  return {W:W, S:S, hints:hints.slice(0, 8), notes:notes, before:before, after:after, changes:changes, early:/time|limit/i.test(status), groups:groups, dbg:dbgCost, dbgSl:dbgSl, dbgB:dbgB, solver:{status:status, ms:ms, vars:info.vars, ints:info.ints, rows:info.rows, objective:res.ObjectiveValue},
     checks:{noCrit:S.noCrit && !S.target ? after.crit === 0 : null, target:S.target ? (after.crit + after.warn === 0) : null, budget:(S.budget > 0 && after.cost != null) ? after.cost <= S.budget + 1e-6 : null}};
 }
 return {

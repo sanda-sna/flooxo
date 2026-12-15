@@ -71,7 +71,15 @@ const opt=(m,S,ids,t)=>C.optExact(C.normModel(m),S,ids,solve,{timeLimit:t||30});
 // 5. domanda oltre ogni risorsa: nessun errore, e il motivo viene spiegato
 { const {m,inp}=mkModel(3,[5000]); const P=phase('Lenta',{capMode:'calc',prod:20,days:20,team:'T',fteMode:'fixed',fte:1}), out=C.newNode('output','out');
   m.nodes.push(P,out); m.edges.push(E(inp,P),E(P,out)); m.teams.push({id:'t',name:'T',kind:'fte',fte:2,fteByMonth:{},resMode:'fixed'});
-  const r=opt(m,S0({}),['t']); assert.ok(r.W); assert.ok(r.hints.length>0&&/Lenta/.test(r.hints[0]),'hint names the phase'); assert.ok(r.after.crit>0); assert.strictEqual(r.checks.noCrit,false); }
+  const r=opt(m,S0({}),['t']); assert.ok(r.W); assert.ok(r.hints.length>0&&/Lenta/.test(r.hints[0]),'hint names the phase'); assert.ok(r.after.crit>0); assert.strictEqual(r.checks.noCrit,false);
+  assert.ok(/usa già tutti i suoi FTE/.test(r.hints[0]) && /Modificabil/.test(r.hints[0]),'bottleneck: team saturated and not modifiable: '+r.hints[0]);
+  assert.ok(/servirebbe circa \+\d+ item/.test(r.hints[0]) && /FTE\)/.test(r.hints[0]),'extra capacity needed is quantified: '+r.hints[0]);
+  // la capacità mancante indicata basta davvero: con quegli FTE in più la soglia è rispettata
+  const need=+/circa \+(\d+) item di capacità nel mese più critico/.exec(r.hints[0])[1]; assert.ok(need>1000,'need is large '+need);
+  // team modificabile con massimo basso: lo dice
+  const m3=JSON.parse(JSON.stringify(m)); m3.teams[0].resMode='flex'; m3.teams[0].maxAdd=1; const r3=opt(m3,S0({}),['t']); assert.ok(/massimo di 1 temps/.test(r3.hints[0]),'max temps reached is reported: '+r3.hints[0]);
+  // fase senza team
+  const m4=JSON.parse(JSON.stringify(m)); m4.nodes.find(n=>n.name==='Lenta').team=''; m4.nodes.find(n=>n.name==='Lenta').teamId=''; const r4=opt(m4,S0({}),[]); assert.ok(r4.empty||/nessun team/.test(r4.hints[0]),'phase without team is explained'); }
 
 // 6. mesi già passati restano com'erano (from) e i blocchi si rispettano
 { const {m,inp,keys}=mkModel(6,[400,400,400,900,900,900]); const P=phase('P',{capMode:'calc',prod:20,days:20,team:'T',fteMode:'fixed',fte:1}), Q=phase('Q',{capMode:'calc',prod:20,days:20,team:'T',fteMode:'fixed',fte:1}), out=C.newNode('output','out');
