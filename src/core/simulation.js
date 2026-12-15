@@ -26,7 +26,7 @@ function simulate(m){
       days[n.id] = phaseDays(m,n,k);
       fte[n.id] = n.capMode!=='calc' ? 0 : (rf[n.id]||0);
       ab[n.id] = n.capMode==='calc' ? absRate(m,n,k) : 0;
-      cap[n.id] = n.capMode==='unlimited' ? Infinity : (n.capMode==='fixed' ? fixedCap(n,k) : (n.capMode==='pool' ? 0 : Math.max(0,prodAt(n,k)*days[n.id]*fte[n.id]*(1-ab[n.id]))));
+      cap[n.id] = n.capMode==='unlimited' ? Infinity : (n.capMode==='fixed' ? fixedCap(n,k)+capAddAt(teamOf(m,n),k) : (n.capMode==='pool' ? 0 : Math.max(0,prodAt(n,k)*days[n.id]*fte[n.id]*(1-ab[n.id]))));
       tgt[n.id] = n.capMode==='unlimited' ? 0 : bufferAt(n,k,cap[n.id],days[n.id]);
     });
     // shared-capacity teams: one monthly capacity split among their phases each iteration
@@ -123,7 +123,8 @@ function pctAt(e,k){ var v=mv(e.pctByMonth,k); return v!=null ? v : (+e.pct||0);
 function absBase(m,n,k){ if(n && n.absent!=null) return +n.absent; var v=mv(m.absentByMonth,k); return v!=null ? v : (+m.absent||0); }
 function teamByName(m,name){ if(!name||!m.teams) return null; var key=String(name).trim().toLowerCase(); if(!key) return null; for(var i=0;i<m.teams.length;i++){ if(m.teams[i].name.trim().toLowerCase()===key) return m.teams[i]; } return null; }
 function isCapTeam(t){ return !!t && t.kind==='cap'; }
-function teamCap(t,k){ var v=mv(t.capByMonth,k); return Math.max(0, v!=null ? v : (+t.cap||0)); }
+function capAddAt(t,k){ return (t && t.resMode==='flex' && t.capAdd && +t.capAdd[k]>0) ? +t.capAdd[k] : 0; }
+function teamCap(t,k){ var v=mv(t.capByMonth,k); return Math.max(0, (v!=null ? v : (+t.cap||0)) + capAddAt(t,k)); }
 function teamOf(m,n){ if(!n) return null; if(n.teamId && m.teams){ for(var i=0;i<m.teams.length;i++){ if(m.teams[i].id===n.teamId) return m.teams[i]; } } return teamByName(m,n.team); }
 function relinkTeams(m){ (m.nodes||[]).forEach(function(n){ if(n.type!=='phase') return; var t=teamOf(m,n); if(t){ n.teamId=t.id; n.team=t.name; } else n.teamId=''; }); return m; }
 function poolTeamOf(m,n){ if(!n||n.type!=='phase'||n.capMode!=='pool') return null; var t=teamOf(m,n); return isCapTeam(t)?t:null; }

@@ -72,6 +72,9 @@ function setByKey(k, raw, checked){
   } else if(p[0]==='tmh'){
     var tm4=(m.teams||[]).filter(function(t){return t.id===p[1];})[0]; if(!tm4) return; tm4.hires=tm4.hires||{};
     var hv=Math.round(num); if(isNaN(num)||hv<=0) delete tm4.hires[p[2]]; else tm4.hires[p[2]]=Math.min(hv,999);
+  } else if(p[0]==='tmc'){
+    var tm5=(m.teams||[]).filter(function(t){return t.id===p[1];})[0]; if(!tm5) return; tm5.capAdd=tm5.capAdd||{};
+    if(isNaN(num)||num<=0) delete tm5.capAdd[p[2]]; else tm5.capAdd[p[2]]=Math.min(num,1e9);
   } else if(p[0]==='tmm'){
     var tm2=(m.teams||[]).filter(function(t){return t.id===p[1];})[0]; if(!tm2) return; tm2.fteByMonth=tm2.fteByMonth||{};
     if(isNaN(num)) delete tm2.fteByMonth[p[2]]; else tm2.fteByMonth[p[2]]=Math.max(0,num);

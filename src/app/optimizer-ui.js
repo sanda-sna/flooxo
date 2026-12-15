@@ -20,7 +20,7 @@ function optRead(){
 }
 function optModal(settings){
   if(OPT.running) return;
-  var m=cur(), teams=(m.teams||[]).filter(function(t){ return teamCalcPhases(m,t).length>=1; });
+  var m=cur(), teams=(m.teams||[]).filter(function(t){ return teamCalcPhases(m,t).length>=1 || (t.resMode==='flex' && m.nodes.some(function(n){ return n.type==='phase' && (n.capMode==='fixed'||n.capMode==='pool') && teamOf(m,n)===t; })); });
   if(!teams.length){
     openModal('Ottimizza FTE', '<p class="note" style="margin:0">L\'ottimizzazione sposta persone tra le fasi che condividono lo stesso team. Per usarla definisci almeno un team con fasi interne nella scheda «Team» (c\'è il pulsante «Crea team dai nomi già usati»).</p>', '<button class="btn primary" data-act="modal-close">Chiudi</button>');
     return;
@@ -34,7 +34,7 @@ function optModal(settings){
     return '<div class="optteam"><label class="chk"><input type="checkbox" class="optTeam" value="'+esc(t.id)+'"'+(s.teams[t.id]===false?'':' checked')+'> <b>Team «'+esc(t.name)+'»</b></label><div class="optph">'+
       ph.map(function(n){ return '<label class="chk"><input type="checkbox" class="optLock" value="'+esc(n.id)+'"'+(s.lockPhases[n.id]?' checked':'')+'> fissa · '+esc(n.name)+(n.resTag?' <span class="hint">('+esc(n.resTag)+')</span>':'')+'</label>'; }).join('')+'</div></div>'; }).join('');
   var noTags = !Object.keys(tags).length ? '<div class="hint">Per bloccare gruppi di fasi insieme (es. tutti i «Temps») assegna loro lo stesso «Tipo di risorsa» nel pannello della fase.</div>' : '';
-  var body='<p class="note" style="margin:0">Il risultato è un <b>nuovo scenario</b>: quello attuale non viene modificato. Volumi, capacità esterne, percentuali e smistamenti restano fissi; si spostano FTE tra le fasi dello stesso team, mese per mese. Nei team impostati su <b>Modificabili</b> (con almeno una fase che prende «il resto» del team) si <b>aggiungono temps interi</b> dove serve, fino al massimo del team e con la curva di apprendimento; il loro costo conta dal mese di ingresso.</p>'+
+  var body='<p class="note" style="margin:0">Il risultato è un <b>nuovo scenario</b>: quello attuale non viene modificato. Volumi, capacità esterne, percentuali e smistamenti restano fissi; si spostano FTE tra le fasi dello stesso team, mese per mese. I team impostati su <b>Modificabili</b> possono crescere dove serve, fino al massimo indicato nel team: nei team interni a FTE si <b>aggiungono temps interi</b> (con curva di apprendimento, costo dal mese di ingresso); nei team esterni o a capacità si <b>aggiunge capacità</b> (item/mese), e il canone mensile cresce in proporzione.</p>'+
     '<div class="optsec"><h4>Parti da una scelta rapida</h4><div class="optpre">'+Object.keys(OPT_PRESETS).map(function(k){ return '<button class="btn sm" data-act="opt-preset" data-p="'+k+'">'+esc(OPT_PRESETS[k].label)+'</button>'; }).join('')+'</div></div>'+
     '<div class="optsec"><h4>Obiettivi <span class="hint">scegline uno o più; l\'importanza decide quanto pesa ciascuno</span></h4>'+objs+'</div>'+
     '<div class="optsec"><h4>Vincoli da rispettare</h4>'+

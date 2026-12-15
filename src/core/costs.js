@@ -31,7 +31,7 @@ function computeCosts(m, R){
     teams.forEach(function(t){
       var tm=costModeOf(t), c=0; if(tm==='none') return; res.any=true;
       var rate=tsAt(t,'cost',k);
-      if(tm==='month') c=rate;
+      if(tm==='month'){ c=rate; if(isCapTeam(t)){ var ad=capAddAt(t,k), cb=teamCap(t,k)-ad; if(ad>0&&cb>0) c=rate*(cb+ad)/cb; } }
       else if(tm==='fte' && !isCapTeam(t)){ rf=rf||resolveFte(m,k); var free=teamTotal(t,k,m)-teamAlloc(m,t,k,rf); c = free>1e-9 ? free*rate : 0; c += rate*Math.max(0,hiresHead(t,k)-hiresProd(m,t,k)); }
       mo.teams[t.id]=c; mo.total+=c; res.teams[t.id]+=c;
     });

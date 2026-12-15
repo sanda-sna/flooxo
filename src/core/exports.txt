@@ -39,6 +39,7 @@ teamOf
 relinkTeams
 isCapTeam
 teamCap
+capAddAt
 poolTeamOf
 poolPhases
 poolOrder
