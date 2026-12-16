@@ -73,8 +73,8 @@ const opt=(m,S,ids,t)=>C.optExact(C.normModel(m),S,ids,solve,{timeLimit:t||30});
   const m6=JSON.parse(JSON.stringify(m)); const t6=m6.teams.find(x=>x.id==='tex'); t6.resMode='auto'; t6.maxAdd=0; const r6=opt(m6,S0({obj:{cost:{on:true,w:'M'},bl:{on:true,w:'H'}},target:true}),['tin']); assert.ok(r6.W,kind);
   assert.ok(Object.values(r6.W.teams.find(x=>x.id==='tex').capAdd||{}).length>0,kind+': auto team gets capacity by default');
   assert.strictEqual(r6.after.crit+r6.after.warn,0,kind+': auto external phase within target');
-  assert.strictEqual(C.normModel({teams:[{name:'X'}]}).teams[0].resMode,'auto','default is auto');
-  assert.strictEqual(C.migrate({schemaVersion:11,teams:[{name:'X',resMode:'fixed'}]}).teams[0].resMode,'auto','v11 fixed → auto');
+  assert.strictEqual(C.normModel({teams:[{name:'X'}]}).teams[0].resMode,'flex','default is flex');
+  assert.strictEqual(C.migrate({schemaVersion:11,teams:[{name:'X',resMode:'fixed'}]}).teams[0].resMode,'flex','v11 fixed → flex');
   // un team fisso non viene toccato
   const m2=JSON.parse(JSON.stringify(m)); m2.teams.find(x=>x.id==='tex').resMode='fixed'; const r2=opt(m2,S0({obj:{bl:{on:true,w:'H'}}}),['tex']); assert.ok(r2.empty||!Object.keys((r2.W&&r2.W.teams.find(x=>x.id==='tex').capAdd)||{}).length,kind+': fixed team untouched'); });
 

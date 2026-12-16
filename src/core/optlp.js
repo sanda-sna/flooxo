@@ -313,7 +313,7 @@ function optExact(src, S, teamIds, solve, opts){
       else {
         var satM = v.ts.filter(function(t){ var a = val(teamAllocE[t][tm.id], sol), cap = val(NE[t][tm.id], sol) + val(prodHE[t][tm.id], sol); return a >= cap - step - 1e-6; }).length;
         if(satM) why.push('il team «' + tm.name + '» usa già tutti i suoi FTE in ' + satM + ' di questi mesi');
-        if(!isHire[tm.id]){ if(tm.resMode !== 'flex') why.push('il team non può avere temps: impostalo su «Modificabili» per poterlo ampliare (il massimo è facoltativo)');  }
+        if(!isHire[tm.id]){ if(tm.resMode !== 'flex') why.push('il team è «Fisso»: impostalo su «Modificabile» per poterlo ampliare (il massimo è facoltativo)');  }
         else { var cum = pastHeadAll(tm); for(var s5 = from; s5 < L; s5++) cum += Math.round(RV('h|' + tm.id + '|' + s5)); if(tm.maxAdd > 0 && cum >= tm.maxAdd) why.push('ha già raggiunto il massimo di ' + tm.maxAdd + ' temps'); }
         if(satM && !isHire[tm.id]) why.push('il totale degli FTE di un team interno non varia: le persone si redistribuiscono tra le fasi del team');
         if(S.max != null) why.push('il massimo per fase è ' + S.max + ' FTE');
@@ -321,7 +321,7 @@ function optExact(src, S, teamIds, solve, opts){
     } else if(n.capMode === 'fixed' || n.capMode === 'pool'){
       if(!tm) why.push('la sua capacità è fissa e la fase non è collegata a un team');
       else if(!teamsSel[tm.id]) why.push('il team «' + tm.name + '» è escluso dalla finestra di ottimizzazione');
-      else if(tm.resMode === 'fixed') why.push('il team «' + tm.name + '» è impostato su «Risorse fisse»: mettilo su «Automatico» o «Modificabili» per poter aggiungere capacità');
+      else if(tm.resMode === 'fixed') why.push('il team «' + tm.name + '» è impostato su «Fisso»: mettilo su «Modificabile» per poter aggiungere capacità');
       else if(isCapT[tm.id]){ var atMax = v.ts.filter(function(t){ return (tm.maxAdd > 0 && RV('a|' + tm.id + '|' + t) >= tm.maxAdd - 0.5); }).length; if(atMax) why.push('la capacità aggiunta al team «' + tm.name + '» è già al massimo (' + tm.maxAdd + ' item/mese) in ' + atMax + ' mesi'); }
     }
     var nd = needs && needs[id], extra = '';

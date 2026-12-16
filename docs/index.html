@@ -517,7 +517,7 @@ function clone(o){ return JSON.parse(JSON.stringify(o)); }
 function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
 
 /* ---------- schema & migrations ---------- */
-var SCHEMA_VERSION = 12;
+var SCHEMA_VERSION = 13;
 var NODE_TYPES = ['input','phase','output','router'];
 var NODE_LEGACY_KEYS = ['unlimited'];   // campi vecchi già convertiti (unlimited → capMode)
 // MIGRATIONS[v] porta un modello dalla versione v alla v+1. Ricevono una copia: possono modificarla.
@@ -526,6 +526,7 @@ var MIGRATIONS = {
   2: function(m){ if(m.currency==null) m.currency='€'; return m; },  // v2 → v3: costi (valuta del modello; campi costo vuoti = nessun costo)
   4: function(m){ return m; },  // v4 → v5: etichetta «tipo di risorsa» sulle fasi (resTag) e impostazioni dell'ottimizzazione (optSettings), entrambe facoltative
   9: function(m){ return m; },  // v9 → v10: smistamento con modalità (mode: 'prio' | 'auto'), assente = per priorità
+  12: function(m){ (m.teams||[]).forEach(function(t){ if(t.resMode!=='fixed') t.resMode='flex'; }); return m; },  // v12 → v13: un solo flag per team, «Modificabile» (predefinito) o «Fisso»; «Automatico» diventa Modificabile
   11: function(m){ (m.teams||[]).forEach(function(t){ if(t.resMode!=='flex') t.resMode='auto'; }); return m; },  // v11 → v12: «Automatico» (nuovo predefinito) = l'ottimizzazione può ampliare la capacità; i team che erano «fissi» per default diventano automatici, «Risorse fisse» va riscelto in modo esplicito
   10: function(m){ return m; },  // v10 → v11: capacità aggiunta dall'ottimizzazione (team.capAdd) per team esterni/a capacità «modificabili», facoltativa
   8: function(m){ return m; },  // v8 → v9: temps in ingresso (team.hires) e curva di apprendimento (learning), facoltativi
@@ -621,7 +622,7 @@ function normModel(m){
     if(Object.keys(plm).length) be.planByMonth=plm;
     keepExtra(e, be); out.edges.push(be);
   });
-  out.teams=[]; (Array.isArray(m.teams)?m.teams:[]).forEach(function(t){ if(!t||!String(t.name||'').trim()) return; var tb={id:(t.id&&/^[A-Za-z0-9_~:@+-]{1,60}$/.test(String(t.id)))?String(t.id):uid('t'), name:String(t.name).trim(), fte:isFinite(+t.fte)?Math.max(0,+t.fte):0, fteByMonth:{}, note:String(t.note||''), kind:t.kind==='cap'?'cap':'fte', cap:isFinite(+t.cap)?Math.max(0,+t.cap):0, capByMonth:{}, split:t.split==='prio'?'prio':'load', resMode:(t.resMode==='flex'||t.resMode==='fixed')?t.resMode:'auto', hires:{}, maxAdd:isFinite(+t.maxAdd)?Math.max(0,Math.round(+t.maxAdd)):0, costMode:COST_MODES.indexOf(t.costMode)>=0?t.costMode:'none', cost:isFinite(+t.cost)?Math.max(0,+t.cost):0, costByMonth:{}}; if(t.costByMonth) Object.keys(t.costByMonth).forEach(function(k){ var v=+t.costByMonth[k]; if(isFinite(v)) tb.costByMonth[k]=Math.max(0,v); }); if(t.fteByMonth) Object.keys(t.fteByMonth).forEach(function(k){ var v=+t.fteByMonth[k]; if(isFinite(v)) tb.fteByMonth[k]=Math.max(0,v); }); if(t.capByMonth) Object.keys(t.capByMonth).forEach(function(k){ var v=+t.capByMonth[k]; if(isFinite(v)) tb.capByMonth[k]=Math.max(0,v); }); keepExtra(t, tb); out.teams.push(tb); });
+  out.teams=[]; (Array.isArray(m.teams)?m.teams:[]).forEach(function(t){ if(!t||!String(t.name||'').trim()) return; var tb={id:(t.id&&/^[A-Za-z0-9_~:@+-]{1,60}$/.test(String(t.id)))?String(t.id):uid('t'), name:String(t.name).trim(), fte:isFinite(+t.fte)?Math.max(0,+t.fte):0, fteByMonth:{}, note:String(t.note||''), kind:t.kind==='cap'?'cap':'fte', cap:isFinite(+t.cap)?Math.max(0,+t.cap):0, capByMonth:{}, split:t.split==='prio'?'prio':'load', resMode:t.resMode==='fixed'?'fixed':'flex', hires:{}, maxAdd:isFinite(+t.maxAdd)?Math.max(0,Math.round(+t.maxAdd)):0, costMode:COST_MODES.indexOf(t.costMode)>=0?t.costMode:'none', cost:isFinite(+t.cost)?Math.max(0,+t.cost):0, costByMonth:{}}; if(t.costByMonth) Object.keys(t.costByMonth).forEach(function(k){ var v=+t.costByMonth[k]; if(isFinite(v)) tb.costByMonth[k]=Math.max(0,v); }); if(t.fteByMonth) Object.keys(t.fteByMonth).forEach(function(k){ var v=+t.fteByMonth[k]; if(isFinite(v)) tb.fteByMonth[k]=Math.max(0,v); }); if(t.capByMonth) Object.keys(t.capByMonth).forEach(function(k){ var v=+t.capByMonth[k]; if(isFinite(v)) tb.capByMonth[k]=Math.max(0,v); }); keepExtra(t, tb); out.teams.push(tb); });
   relinkTeams(out);
   out.teams.forEach(function(tb,i){ var src=(Array.isArray(m.teams)?m.teams:[]).filter(function(t){ return t&&String(t.name||'').trim(); })[i]; if(src&&src.hires&&typeof src.hires==='object') Object.keys(src.hires).forEach(function(k){ var v=Math.round(+src.hires[k]); if(/^\d{4}-\d{2}$/.test(k)&&isFinite(v)&&v>0) tb.hires[k]=Math.min(v,999); });
     tb.hiresPlan=!!(src&&src.hiresPlan); tb.capAdd={}; if(src&&src.capAdd&&typeof src.capAdd==='object') Object.keys(src.capAdd).forEach(function(k){ var v=+src.capAdd[k]; if(/^\d{4}-\d{2}$/.test(k)&&isFinite(v)&&v>0) tb.capAdd[k]=Math.min(v,1e9); }); });
@@ -1326,7 +1327,7 @@ function optExact(src, S, teamIds, solve, opts){
       else {
         var satM = v.ts.filter(function(t){ var a = val(teamAllocE[t][tm.id], sol), cap = val(NE[t][tm.id], sol) + val(prodHE[t][tm.id], sol); return a >= cap - step - 1e-6; }).length;
         if(satM) why.push('il team «' + tm.name + '» usa già tutti i suoi FTE in ' + satM + ' di questi mesi');
-        if(!isHire[tm.id]){ if(tm.resMode !== 'flex') why.push('il team non può avere temps: impostalo su «Modificabili» per poterlo ampliare (il massimo è facoltativo)');  }
+        if(!isHire[tm.id]){ if(tm.resMode !== 'flex') why.push('il team è «Fisso»: impostalo su «Modificabile» per poterlo ampliare (il massimo è facoltativo)');  }
         else { var cum = pastHeadAll(tm); for(var s5 = from; s5 < L; s5++) cum += Math.round(RV('h|' + tm.id + '|' + s5)); if(tm.maxAdd > 0 && cum >= tm.maxAdd) why.push('ha già raggiunto il massimo di ' + tm.maxAdd + ' temps'); }
         if(satM && !isHire[tm.id]) why.push('il totale degli FTE di un team interno non varia: le persone si redistribuiscono tra le fasi del team');
         if(S.max != null) why.push('il massimo per fase è ' + S.max + ' FTE');
@@ -1334,7 +1335,7 @@ function optExact(src, S, teamIds, solve, opts){
     } else if(n.capMode === 'fixed' || n.capMode === 'pool'){
       if(!tm) why.push('la sua capacità è fissa e la fase non è collegata a un team');
       else if(!teamsSel[tm.id]) why.push('il team «' + tm.name + '» è escluso dalla finestra di ottimizzazione');
-      else if(tm.resMode === 'fixed') why.push('il team «' + tm.name + '» è impostato su «Risorse fisse»: mettilo su «Automatico» o «Modificabili» per poter aggiungere capacità');
+      else if(tm.resMode === 'fixed') why.push('il team «' + tm.name + '» è impostato su «Fisso»: mettilo su «Modificabile» per poter aggiungere capacità');
       else if(isCapT[tm.id]){ var atMax = v.ts.filter(function(t){ return (tm.maxAdd > 0 && RV('a|' + tm.id + '|' + t) >= tm.maxAdd - 0.5); }).length; if(atMax) why.push('la capacità aggiunta al team «' + tm.name + '» è già al massimo (' + tm.maxAdd + ' item/mese) in ' + atMax + ' mesi'); }
     }
     var nd = needs && needs[id], extra = '';
@@ -1753,7 +1754,7 @@ function setByKey(k, raw, checked){
     else if(p[2]==='cap'){ tm.cap = isNaN(num)?0:Math.max(0,num); }
     else if(p[2]==='split'){ if(raw==='load'||raw==='prio') tm.split=raw; }
     else if(p[2]==='kind'){ if(raw==='cap'||raw==='fte') setTeamKind(m,tm,raw); }
-    else if(p[2]==='resMode'){ if(raw==='fixed'||raw==='flex'||raw==='auto') tm.resMode=raw; }
+    else if(p[2]==='resMode'){ if(raw==='fixed'||raw==='flex') tm.resMode=raw; }
     else if(p[2]==='maxAdd'){ tm.maxAdd = isNaN(num)?0:Math.max(0,Math.round(num)); }
     else if(p[2]==='note'){ tm.note=String(raw); }
     else if(p[2]==='costMode'){ if(COST_MODES.indexOf(raw)>=0 && !(raw==='fte' && isCapTeam(tm))) tm.costMode=raw; }
@@ -2458,7 +2459,7 @@ function paneTeams(){
     var ph=m.nodes.filter(function(n){ return n.type==='phase' && teamOf(m,n)===t; });
     var kindSel='<select class="capsel" data-k="tm.'+t.id+'.kind" aria-label="Tipo di team" style="max-width:118px"><option value="fte"'+(!isCapTeam(t)?' selected':'')+'>FTE</option><option value="cap"'+(isCapTeam(t)?' selected':'')+'>Capacità</option></select>';
     var nameCell='<td class="rowh"><div style="display:flex;gap:4px;align-items:center"><input type="text" class="mid" data-k="tm.'+t.id+'.name" value="'+esc(t.name)+'" aria-label="Nome team">'+kindSel+'<button class="btn sm ghost danger" data-act="team-del" data-id="'+t.id+'" aria-label="Elimina team">✕</button></div>'+
-      '<div style="display:flex;gap:4px;align-items:center;margin-top:3px"><select class="capsel" data-k="tm.'+t.id+'.resMode" aria-label="Risorse fisse o modificabili" title="Automatico: l\'ottimizzazione può aggiungere capacità ai team esterni; per i team interni redistribuisce le persone. Fisse: FTE e capacità restano come inseriti. Modificabili: in più, aggiunge temps (interi, con curva di apprendimento)." style="max-width:140px"><option value="auto"'+(t.resMode==='auto'?' selected':'')+'>Automatico</option><option value="fixed"'+(t.resMode==='fixed'?' selected':'')+'>Risorse fisse</option><option value="flex"'+(t.resMode==='flex'?' selected':'')+'>Modificabili</option></select>'+
+      '<div style="display:flex;gap:4px;align-items:center;margin-top:3px"><select class="capsel" data-k="tm.'+t.id+'.resMode" aria-label="Risorse fisse o modificabili" title="Modificabile: l\'ottimizzazione può aggiungere capacità (team esterni) o temps interi con curva di apprendimento (team interni). Fisso: FTE e capacità restano come inseriti." style="max-width:140px"><option value="fixed"'+(t.resMode==='fixed'?' selected':'')+'>Fisso</option><option value="flex"'+(t.resMode!=='fixed'?' selected':'')+'>Modificabile</option></select>'+
       (t.resMode==='flex'?'<span class="hint">max temps</span><input type="text" class="num" inputmode="numeric" data-k="tm.'+t.id+'.maxAdd" value="'+toIn(t.maxAdd)+'" style="width:44px" aria-label="Massimo di temps aggiuntivi">':'')+'</div></td>';
     if(isCapTeam(t)){
       h+='<tr class="teamrow">'+nameCell+'<td class="l">Capacità <input type="text" class="num" inputmode="decimal" data-k="tm.'+t.id+'.cap" value="'+toIn(t.cap)+'" style="width:72px" aria-label="Capacità mensile base"> <select class="capsel" data-k="tm.'+t.id+'.split" aria-label="Regola di ripartizione" title="Come si divide la capacità tra le fasi"><option value="load"'+(t.split!=='prio'?' selected':'')+'>in base al lavoro</option><option value="prio"'+(t.split==='prio'?' selected':'')+'>per priorità</option></select></td>'+
@@ -2558,7 +2559,7 @@ function optModal(settings){
   var tags={}; teams.forEach(function(t){ teamCalcPhases(m,t).forEach(function(n){ if(n.resTag) tags[n.resTag]=1; }); });
   var tagRows=Object.keys(tags).map(function(tg){ return '<label class="chk"><input type="checkbox" class="optTag" value="'+esc(tg)+'"'+(s.lockTags[tg]?' checked':'')+'> Tieni fissi gli FTE delle fasi «'+esc(tg)+'»</label>'; }).join('');
   var tl=teams.map(function(t){ var ph=teamCalcPhases(m,t);
-    var ext=m.nodes.some(function(n){ return n.type==='phase' && (n.capMode==='fixed'||n.capMode==='pool') && teamOf(m,n)===t; }), always=(t.resMode==='flex')||(t.resMode!=='fixed'&&ext), lbl=t.resMode==='flex'?'Modificabile: sempre incluso ('+(t.maxAdd>0?'si può ampliare fino a '+t.maxAdd:'nessun massimo impostato')+')':(always?'Automatico: sempre incluso, può aggiungere capacità':'totale FTE fisso, si redistribuiscono le persone tra le fasi');
+    var ext=m.nodes.some(function(n){ return n.type==='phase' && (n.capMode==='fixed'||n.capMode==='pool') && teamOf(m,n)===t; }), always=(t.resMode!=='fixed')&&(ext||teamCalcPhases(m,t).length>0), lbl=t.resMode==='flex'?'Modificabile: sempre incluso ('+(t.maxAdd>0?'si può ampliare fino a '+t.maxAdd:'nessun massimo impostato')+')':(always?'Automatico: sempre incluso, può aggiungere capacità':'totale FTE fisso, si redistribuiscono le persone tra le fasi');
     return '<div class="optteam"><label class="chk"><input type="checkbox" class="optTeam" value="'+esc(t.id)+'"'+(always?' checked disabled':(s.teams[t.id]===false?'':' checked'))+'> <b>Team «'+esc(t.name)+'»</b> <span class="hint">· '+lbl+'</span></label><div class="optph">'+
       ph.map(function(n){ return '<label class="chk"><input type="checkbox" class="optLock" value="'+esc(n.id)+'"'+(s.lockPhases[n.id]?' checked':'')+'> fissa · '+esc(n.name)+(n.resTag?' <span class="hint">('+esc(n.resTag)+')</span>':'')+'</label>'; }).join('')+'</div></div>'; }).join('');
   var noTags = !Object.keys(tags).length ? '<div class="hint">Per bloccare gruppi di fasi insieme (es. tutti i «Temps») assegna loro lo stesso «Tipo di risorsa» nel pannello della fase.</div>' : '';

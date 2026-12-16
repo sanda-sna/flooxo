@@ -6,7 +6,7 @@ let m=C.normModel(JSON.parse(J(fx[1])));
 const t=m.teams.find(x=>x.kind!=='cap'); const keys=C.monthKeys(m.start,m.months);
 near(C.learnAt(m,0),0.65); near(C.learnAt(m,1),0.75); near(C.learnAt(m,2),1); near(C.learnAt(m,9),1);
 // fixed team: hires are ignored
-t.hires={[keys[1]]:2}; t.fte=5; t.fteByMonth={}; let r=C.normModel(JSON.parse(J(m))); let tt=r.teams.find(x=>x.id===t.id);
+t.resMode='fixed'; t.hires={[keys[1]]:2}; t.fte=5; t.fteByMonth={}; let r=C.normModel(JSON.parse(J(m))); let tt=r.teams.find(x=>x.id===t.id);
 near(C.teamTotal(tt,keys[3],r),5); near(C.teamHead(tt,keys[3]),5);
 // flex team: 2 temps enter in month 2, 1 in month 4
 t.resMode='flex'; t.maxAdd=5; t.hires={[keys[1]]:2,[keys[3]]:1};
