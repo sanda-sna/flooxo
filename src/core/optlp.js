@@ -12,7 +12,7 @@ function optExact(src, S, teamIds, solve, opts){
   var R0 = simulate(W), C0 = computeCosts(W, R0), from = Math.min(S.from, L), step = S.step >= 1 ? 1 : 0.5;
   /* i team «Modificabili» (con un massimo) sono sempre inclusi: è il flag a dire cosa si può ampliare */
   function capPhAll(t){ return W.nodes.some(function(n){ return n.type === 'phase' && (n.capMode === 'fixed' || n.capMode === 'pool') && teamOf(W, n) === t; }); }
-  teamIds = teamIds.slice(); W.teams.forEach(function(t){ if((t.resMode === 'flex' || (t.resMode !== 'fixed' && capPhAll(t))) && teamIds.indexOf(t.id) < 0) teamIds.push(t.id); });
+  teamIds = teamIds.slice(); W.teams.forEach(function(t){ if((t.resMode === 'flex' || (t.resMode !== 'fixed' && capPhAll(t))) && teamIds.indexOf(t.id) < 0 && !(S.teams && S.teams[t.id] === false)) teamIds.push(t.id); });
   var teamsSel = {}; teamIds.forEach(function(id){ teamsSel[id] = 1; });
   function teamById(id){ return W.teams.filter(function(x){ return x.id === id; })[0]; }
   function lockedPh(n){ return !!(S.lockPhases[n.id] || (n.resTag && S.lockTags[n.resTag])); }
