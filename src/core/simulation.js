@@ -130,7 +130,7 @@ function pctAt(e,k){ var v=mv(e.pctByMonth,k); return v!=null ? v : (+e.pct||0);
 function absBase(m,n,k){ if(n && n.absent!=null) return +n.absent; var v=mv(m.absentByMonth,k); return v!=null ? v : (+m.absent||0); }
 function teamByName(m,name){ if(!name||!m.teams) return null; var key=String(name).trim().toLowerCase(); if(!key) return null; for(var i=0;i<m.teams.length;i++){ if(m.teams[i].name.trim().toLowerCase()===key) return m.teams[i]; } return null; }
 function isCapTeam(t){ return !!t && t.kind==='cap'; }
-function capAddAt(t,k){ return (t && t.resMode==='flex' && t.capAdd && +t.capAdd[k]>0) ? +t.capAdd[k] : 0; }
+function capAddAt(t,k){ return (t && t.resMode!=='fixed' && t.capAdd && +t.capAdd[k]>0) ? +t.capAdd[k] : 0; }
 function teamCap(t,k){ var v=mv(t.capByMonth,k); return Math.max(0, (v!=null ? v : (+t.cap||0)) + capAddAt(t,k)); }
 function teamOf(m,n){ if(!n) return null; if(n.teamId && m.teams){ for(var i=0;i<m.teams.length;i++){ if(m.teams[i].id===n.teamId) return m.teams[i]; } } return teamByName(m,n.team); }
 function relinkTeams(m){ (m.nodes||[]).forEach(function(n){ if(n.type!=='phase') return; var t=teamOf(m,n); if(t){ n.teamId=t.id; n.team=t.name; } else n.teamId=''; }); return m; }

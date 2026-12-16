@@ -55,7 +55,7 @@ function setByKey(k, raw, checked){
     else if(p[2]==='cap'){ tm.cap = isNaN(num)?0:Math.max(0,num); }
     else if(p[2]==='split'){ if(raw==='load'||raw==='prio') tm.split=raw; }
     else if(p[2]==='kind'){ if(raw==='cap'||raw==='fte') setTeamKind(m,tm,raw); }
-    else if(p[2]==='resMode'){ if(raw==='fixed'||raw==='flex') tm.resMode=raw; }
+    else if(p[2]==='resMode'){ if(raw==='fixed'||raw==='flex'||raw==='auto') tm.resMode=raw; }
     else if(p[2]==='maxAdd'){ tm.maxAdd = isNaN(num)?0:Math.max(0,Math.round(num)); }
     else if(p[2]==='note'){ tm.note=String(raw); }
     else if(p[2]==='costMode'){ if(COST_MODES.indexOf(raw)>=0 && !(raw==='fte' && isCapTeam(tm))) tm.costMode=raw; }

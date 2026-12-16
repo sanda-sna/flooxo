@@ -11,14 +11,15 @@ function optExact(src, S, teamIds, solve, opts){
   var W = normModel(clone(src)), keys = monthKeys(W.start, W.months), L = keys.length, g = analyze(W), byId = g.byId;
   var R0 = simulate(W), C0 = computeCosts(W, R0), from = Math.min(S.from, L), step = S.step >= 1 ? 1 : 0.5;
   /* i team «Modificabili» (con un massimo) sono sempre inclusi: è il flag a dire cosa si può ampliare */
-  teamIds = teamIds.slice(); W.teams.forEach(function(t){ if(t.resMode === 'flex' && teamIds.indexOf(t.id) < 0) teamIds.push(t.id); });
+  function capPhAll(t){ return W.nodes.some(function(n){ return n.type === 'phase' && (n.capMode === 'fixed' || n.capMode === 'pool') && teamOf(W, n) === t; }); }
+  teamIds = teamIds.slice(); W.teams.forEach(function(t){ if((t.resMode === 'flex' || (t.resMode !== 'fixed' && capPhAll(t))) && teamIds.indexOf(t.id) < 0) teamIds.push(t.id); });
   var teamsSel = {}; teamIds.forEach(function(id){ teamsSel[id] = 1; });
   function teamById(id){ return W.teams.filter(function(x){ return x.id === id; })[0]; }
   function lockedPh(n){ return !!(S.lockPhases[n.id] || (n.resTag && S.lockTags[n.resTag])); }
   function capPh(t){ return W.nodes.filter(function(n){ return n.type === 'phase' && (n.capMode === 'fixed' || n.capMode === 'pool') && teamOf(W, n) === t; }); }
   var fteTeams = teamIds.map(teamById).filter(function(t){ return t && t.kind !== 'cap' && teamCalcPhases(W, t).length > 0; });
   var hireTeams = fteTeams.filter(function(t){ return t.resMode === 'flex'; });
-  var capTeams = teamIds.map(teamById).filter(function(t){ return t && t.resMode === 'flex' && capPh(t).length > 0; });
+  var capTeams = teamIds.map(teamById).filter(function(t){ return t && t.resMode !== 'fixed' && capPh(t).length > 0; });
   /* «Modificabile» senza un massimo = nessun limite pratico (decide il costo): temps fino a 100, capacità fino a due volte il volume mensile massimo */
   var maxVol = 0, bl0 = 0; W.nodes.forEach(function(n){ if(n.type === 'input'){ var mxv = 0; keys.forEach(function(kk){ mxv = Math.max(mxv, +(n.volumes && n.volumes[kk]) || 0); }); maxVol += mxv; } if(n.type === 'phase') bl0 += Math.max(0, +n.backlog0 || 0); });
   var capDefault = Math.max(1000, Math.ceil(2 * maxVol + bl0));
@@ -312,7 +313,7 @@ function optExact(src, S, teamIds, solve, opts){
       else {
         var satM = v.ts.filter(function(t){ var a = val(teamAllocE[t][tm.id], sol), cap = val(NE[t][tm.id], sol) + val(prodHE[t][tm.id], sol); return a >= cap - step - 1e-6; }).length;
         if(satM) why.push('il team «' + tm.name + '» usa già tutti i suoi FTE in ' + satM + ' di questi mesi');
-        if(!isHire[tm.id]){ if(tm.resMode !== 'flex') why.push('il team non è «Modificabile»: impostalo su «Modificabili» per poterlo ampliare (il massimo è facoltativo)');  }
+        if(!isHire[tm.id]){ if(tm.resMode !== 'flex') why.push('il team non può avere temps: impostalo su «Modificabili» per poterlo ampliare (il massimo è facoltativo)');  }
         else { var cum = pastHeadAll(tm); for(var s5 = from; s5 < L; s5++) cum += Math.round(RV('h|' + tm.id + '|' + s5)); if(tm.maxAdd > 0 && cum >= tm.maxAdd) why.push('ha già raggiunto il massimo di ' + tm.maxAdd + ' temps'); }
         if(satM && !isHire[tm.id]) why.push('il totale degli FTE di un team interno non varia: le persone si redistribuiscono tra le fasi del team');
         if(S.max != null) why.push('il massimo per fase è ' + S.max + ' FTE');
@@ -320,7 +321,7 @@ function optExact(src, S, teamIds, solve, opts){
     } else if(n.capMode === 'fixed' || n.capMode === 'pool'){
       if(!tm) why.push('la sua capacità è fissa e la fase non è collegata a un team');
       else if(!teamsSel[tm.id]) why.push('il team «' + tm.name + '» è escluso dalla finestra di ottimizzazione');
-      else if(tm.resMode !== 'flex') why.push('la sua capacità è fissa: imposta il team «' + tm.name + '» su «Modificabili» con un massimo di capacità aggiungibile');
+      else if(tm.resMode === 'fixed') why.push('il team «' + tm.name + '» è impostato su «Risorse fisse»: mettilo su «Automatico» o «Modificabili» per poter aggiungere capacità');
       else if(isCapT[tm.id]){ var atMax = v.ts.filter(function(t){ return (tm.maxAdd > 0 && RV('a|' + tm.id + '|' + t) >= tm.maxAdd - 0.5); }).length; if(atMax) why.push('la capacità aggiunta al team «' + tm.name + '» è già al massimo (' + tm.maxAdd + ' item/mese) in ' + atMax + ' mesi'); }
     }
     var nd = needs && needs[id], extra = '';
