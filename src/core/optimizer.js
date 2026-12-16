@@ -21,7 +21,7 @@ function normOpt(o){
   if(o.obj && typeof o.obj==='object'){ out.obj={}; OPT_KEYS.forEach(function(k){ var x=o.obj[k]; if(x && x.on) out.obj[k]={on:true, w:['H','M','L'].indexOf(x.w)>=0?x.w:'M'}; }); }
   out.noCrit = o.noCrit!==false; out.target = !!o.target;
   out.budget = (o.budget!=null && isFinite(+o.budget) && +o.budget>0) ? +o.budget : null;
-  out.vary = clamp(isFinite(+o.vary)?+o.vary:0, 0, 50);
+  out.vary = 0;   /* il totale degli FTE di un team non varia mai: si redistribuiscono solo le persone tra le fasi */
   out.step = +o.step===1 ? 1 : 0.5;
   out.min = isFinite(+o.min) ? Math.max(0,+o.min) : 0;
   out.max = (o.max!=null && isFinite(+o.max) && +o.max>0) ? +o.max : null;

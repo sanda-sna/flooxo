@@ -10,13 +10,20 @@ function optExact(src, S, teamIds, solve, opts){
   opts = opts || {}; S = normOpt(S);
   var W = normModel(clone(src)), keys = monthKeys(W.start, W.months), L = keys.length, g = analyze(W), byId = g.byId;
   var R0 = simulate(W), C0 = computeCosts(W, R0), from = Math.min(S.from, L), step = S.step >= 1 ? 1 : 0.5;
+  /* i team «Modificabili» (con un massimo) sono sempre inclusi: è il flag a dire cosa si può ampliare */
+  teamIds = teamIds.slice(); W.teams.forEach(function(t){ if(t.resMode === 'flex' && teamIds.indexOf(t.id) < 0) teamIds.push(t.id); });
   var teamsSel = {}; teamIds.forEach(function(id){ teamsSel[id] = 1; });
   function teamById(id){ return W.teams.filter(function(x){ return x.id === id; })[0]; }
   function lockedPh(n){ return !!(S.lockPhases[n.id] || (n.resTag && S.lockTags[n.resTag])); }
   function capPh(t){ return W.nodes.filter(function(n){ return n.type === 'phase' && (n.capMode === 'fixed' || n.capMode === 'pool') && teamOf(W, n) === t; }); }
   var fteTeams = teamIds.map(teamById).filter(function(t){ return t && t.kind !== 'cap' && teamCalcPhases(W, t).length > 0; });
-  var hireTeams = fteTeams.filter(function(t){ return t.resMode === 'flex' && t.maxAdd > 0; });
-  var capTeams = teamIds.map(teamById).filter(function(t){ return t && t.resMode === 'flex' && t.maxAdd > 0 && (t.kind === 'cap' || !teamCalcPhases(W, t).length) && capPh(t).length > 0; });
+  var hireTeams = fteTeams.filter(function(t){ return t.resMode === 'flex'; });
+  var capTeams = teamIds.map(teamById).filter(function(t){ return t && t.resMode === 'flex' && capPh(t).length > 0; });
+  /* «Modificabile» senza un massimo = nessun limite pratico (decide il costo): temps fino a 100, capacità fino a due volte il volume mensile massimo */
+  var maxVol = 0, bl0 = 0; W.nodes.forEach(function(n){ if(n.type === 'input'){ var mxv = 0; keys.forEach(function(kk){ mxv = Math.max(mxv, +(n.volumes && n.volumes[kk]) || 0); }); maxVol += mxv; } if(n.type === 'phase') bl0 += Math.max(0, +n.backlog0 || 0); });
+  var capDefault = Math.max(1000, Math.ceil(2 * maxVol + bl0));
+  function hMax(t){ return t.maxAdd > 0 ? t.maxAdd : 100; }
+  function cMax(t){ return t.maxAdd > 0 ? t.maxAdd : capDefault; }
   var isHire = {}; hireTeams.forEach(function(t){ isHire[t.id] = 1; });
   var isCapT = {}; capTeams.forEach(function(t){ isCapT[t.id] = 1; });
   var fteSel = {}; fteTeams.forEach(function(t){ fteSel[t.id] = 1; });
@@ -49,10 +56,10 @@ function optExact(src, S, teamIds, solve, opts){
   /* variabili dei temps (interi) e capacità aggiunta (interi) */
   hireTeams.forEach(function(t){
     var tot = X(0);
-    for(var s = from; s < L; s++){ var n = V('h|' + t.id + '|' + s, 0, t.maxAdd, true); hv[t.id + '|' + s] = n; tot.t[n] = 1; }
-    row(tot, '<=', Math.max(0, t.maxAdd - pastHeadAll(t)));
+    for(var s = from; s < L; s++){ var n = V('h|' + t.id + '|' + s, 0, hMax(t), true); hv[t.id + '|' + s] = n; tot.t[n] = 1; }
+    row(tot, '<=', Math.max(0, hMax(t) - pastHeadAll(t)));
   });
-  capTeams.forEach(function(t){ for(var s = from; s < L; s++){ aVar[t.id + '|' + s] = V('a|' + t.id + '|' + s, 0, t.maxAdd, true); } });
+  capTeams.forEach(function(t){ for(var s = from; s < L; s++){ aVar[t.id + '|' + s] = V('a|' + t.id + '|' + s, 0, cMax(t), true); } });
 
   /* risorse per team e mese: FTE totali, temps, allocazione */
   var teamAllocE = [], prodHE = [], headE = [], NE = [];
@@ -103,7 +110,7 @@ function optExact(src, S, teamIds, solve, opts){
       if(md === 'calc'){
         var f0 = rf0[t][id] || 0, free = !!(fteSel[tm && tm.id] && !lockedPh(n)), fE;
         if(free){
-          var ub = maxFtePhase != null ? maxFtePhase : (tm ? Math.max(teamBase(tm, k) * (1 + S.vary / 100) + (isHire[tm.id] ? tm.maxAdd : 0), f0) + 1 : f0 + 20);
+          var ub = maxFtePhase != null ? maxFtePhase : (tm ? Math.max(teamBase(tm, k) + (isHire[tm.id] ? hMax(tm) : 0), f0) + 1 : f0 + 20);
           ub = Math.max(ub, f0);
           var lbF = Math.min(S.min, f0), zl = Math.ceil(lbF / step - 1e-9), zu = Math.ceil(ub / step - 1e-9);
           var zn = V('z|' + id + '|' + t, zl, zu, true); fE = xv(zn, step); fvar[id + '|' + t] = zn;
@@ -126,8 +133,8 @@ function optExact(src, S, teamIds, solve, opts){
          y = 1 significa «capacità satura», y = 0 «tutto lavorato, backlog zero». */
       if(!opts.virtual){ var yv = V('y|' + id + '|' + t, 0, 1, true), Mc, Mb = totalVol + 1;
         if(md === 'calc') Mc = pd * Math.max(1, (fvar[id + '|' + t] != null ? vars[+fvar[id + '|' + t].slice(1)].ub * step : (rf0[t][id] || 0)));
-        else if(md === 'fixed') Mc = fixedCap(n, k) + (tm && isCapT[tm.id] ? tm.maxAdd : capAddAt(tm, k));
-        else Mc = (tm && isCapTeam(tm)) ? teamCap(tm, k) + (isCapT[tm.id] ? tm.maxAdd : 0) : 0;
+        else if(md === 'fixed') Mc = fixedCap(n, k) + (tm && isCapT[tm.id] ? cMax(tm) : capAddAt(tm, k));
+        else Mc = (tm && isCapTeam(tm)) ? teamCap(tm, k) + (isCapT[tm.id] ? cMax(tm) : 0) : 0;
         Mc = Math.max(Mc, 1);
         var w1 = add(xv(ov0), capX, -1); add(w1, xv(yv), -Mc); row(w1, '>=', -Mc);     // out ≥ cap − Mc(1−y)
         var w2 = add(xv(bvv), xv(yv), -Mb); row(w2, '<=', 0); }                         // b ≤ Mb·y
@@ -147,10 +154,8 @@ function optExact(src, S, teamIds, solve, opts){
 
   /* team: FTE totali, temps con curva di apprendimento, capacità condivisa */
   fteTeams.forEach(function(tm){
-    var tb = S.vary / 100, mx = tm.maxAdd || 0;
     for(var t1 = from; t1 < L; t1++){
-      var k1 = keys[t1], Tb = teamBase(tm, k1), N;
-      if(tb > 0){ var nn = V('N|' + tm.id + '|' + t1, (1 - tb) * Tb, (1 + tb) * Tb, false); N = xv(nn); } else N = X(Tb);
+      var k1 = keys[t1], Tb = teamBase(tm, k1), N = X(Tb);       // il totale degli FTE del team non varia: si redistribuiscono solo le persone tra le fasi
       var prodH = X(pastProd(tm, k1)), head = X(pastHead(tm, k1));
       if(isHire[tm.id]) for(var s = from; s <= t1; s++){ add(prodH, xv(hv[tm.id + '|' + s], learnAt(W, t1 - s))); add(head, xv(hv[tm.id + '|' + s], 1)); }
       var alloc = X(0); teamCalcPhases(W, tm).forEach(function(n){ add(alloc, st[t1][n.id].f); });
@@ -252,29 +257,26 @@ function optExact(src, S, teamIds, solve, opts){
   /* ---- si traduce la soluzione nello scenario ---- */
   var changes = [];
   fteTeams.forEach(function(tm){
-    var tN = null;
-    if(S.vary > 0){ tm.fteByMonth = tm.fteByMonth || {}; }
     teamCalcPhases(W, tm).forEach(function(n){
       var id = n.id, vals = keys.map(function(k, t){ return t < from ? (rf0[t][id] || 0) : (fvar[id + '|' + t] != null ? r2(step * Math.round(sol[fvar[id + '|' + t]] || 0)) : (rf0[t][id] || 0)); });
       var ch = []; keys.forEach(function(k, t){ if(Math.abs(vals[t] - (rf0[t][id] || 0)) > 1e-6) ch.push([k, rf0[t][id] || 0, vals[t]]); });
       n.fteMode = 'fixed'; n.fte = vals[0]; n.fteByMonth = {}; keys.forEach(function(k, t){ if(Math.abs(vals[t] - vals[0]) > 1e-9) n.fteByMonth[k] = vals[t]; });
       if(ch.length){ n.note = (n.note ? n.note + ' · ' : '') + 'Scenario ottimizzato (programmazione lineare): FTE ricalcolati nel team «' + tm.name + '».'; changes.push({team:tm.name, name:n.name, c:ch}); }
     });
-    if(S.vary > 0) keys.forEach(function(k, t){ if(t < from) return; var v = r2(RV('N|' + tm.id + '|' + t)); if(Math.abs(v - teamBase(tm, k)) > 1e-6){ tm.fteByMonth[k] = v; } });
   });
   hireTeams.forEach(function(tm){
     var nh = {}; Object.keys(tm.hires || {}).forEach(function(j){ if(j < keys[from]) nh[j] = tm.hires[j]; });
     var old = JSON.parse(JSON.stringify(tm.hires || {})), ch = [];
     for(var s = from; s < L; s++){ var h = Math.round(RV('h|' + tm.id + '|' + s)); if(h > 0) nh[keys[s]] = h; var o = (+old[keys[s]]) || 0; if(h !== o) ch.push([keys[s], o, h]); }
     tm.hires = nh; tm.hiresPlan = true; var cum = 0; Object.keys(nh).forEach(function(j){ cum += nh[j]; });
-    if(ch.length){ tm.note = (tm.note ? tm.note + ' · ' : '') + 'Scenario ottimizzato: ' + cum + ' temps in ingresso (massimo ' + tm.maxAdd + ').'; changes.push({team:tm.name, name:'Temps in ingresso (interi)', c:ch}); }
+    if(ch.length){ tm.note = (tm.note ? tm.note + ' · ' : '') + 'Scenario ottimizzato: ' + cum + ' temps in ingresso (' + (tm.maxAdd > 0 ? 'massimo ' + tm.maxAdd : 'nessun massimo impostato') + ').'; changes.push({team:tm.name, name:'Temps in ingresso (interi)', c:ch}); }
   });
   capTeams.forEach(function(tm){
     var old = JSON.parse(JSON.stringify(tm.capAdd || {})), nc = {}, ch = [];
     Object.keys(old).forEach(function(j){ if(j < keys[from]) nc[j] = old[j]; });
     for(var s = from; s < L; s++){ var a = Math.round(RV('a|' + tm.id + '|' + s)); if(a > 0) nc[keys[s]] = a; var o = (+old[keys[s]]) || 0; if(a !== o) ch.push([keys[s], o, a]); }
     tm.capAdd = nc;
-    if(ch.length){ tm.note = (tm.note ? tm.note + ' · ' : '') + 'Scenario ottimizzato: capacità aggiunta (massimo ' + tm.maxAdd + ' item/mese).'; changes.push({team:tm.name, name:'Capacità aggiunta (item/mese)', c:ch}); }
+    if(ch.length){ tm.note = (tm.note ? tm.note + ' · ' : '') + 'Scenario ottimizzato: capacità aggiunta (' + (tm.maxAdd > 0 ? 'massimo ' + tm.maxAdd + ' item/mese' : 'nessun massimo impostato') + ').'; changes.push({team:tm.name, name:'Capacità aggiunta (item/mese)', c:ch}); }
   });
   routers.forEach(function(rt){
     var outs = g.outE[rt.id], ch = {}, anyPlan = false;
@@ -310,17 +312,16 @@ function optExact(src, S, teamIds, solve, opts){
       else {
         var satM = v.ts.filter(function(t){ var a = val(teamAllocE[t][tm.id], sol), cap = val(NE[t][tm.id], sol) + val(prodHE[t][tm.id], sol); return a >= cap - step - 1e-6; }).length;
         if(satM) why.push('il team «' + tm.name + '» usa già tutti i suoi FTE in ' + satM + ' di questi mesi');
-        if(!isHire[tm.id]){ if(tm.resMode !== 'flex') why.push('il team non è «Modificabile»: impostalo su Modificabili con un massimo di temps per poterlo ampliare'); else if(!(tm.maxAdd > 0)) why.push('il team è «Modificabile» ma il massimo di temps è 0'); }
-        else { var cum = pastHeadAll(tm); for(var s5 = from; s5 < L; s5++) cum += Math.round(RV('h|' + tm.id + '|' + s5)); if(cum >= tm.maxAdd) why.push('ha già raggiunto il massimo di ' + tm.maxAdd + ' temps'); }
-        if(S.vary === 0 && satM) why.push('il totale degli FTE del team è fisso (puoi consentire una variazione in percentuale)');
+        if(!isHire[tm.id]){ if(tm.resMode !== 'flex') why.push('il team non è «Modificabile»: impostalo su «Modificabili» per poterlo ampliare (il massimo è facoltativo)');  }
+        else { var cum = pastHeadAll(tm); for(var s5 = from; s5 < L; s5++) cum += Math.round(RV('h|' + tm.id + '|' + s5)); if(tm.maxAdd > 0 && cum >= tm.maxAdd) why.push('ha già raggiunto il massimo di ' + tm.maxAdd + ' temps'); }
+        if(satM && !isHire[tm.id]) why.push('il totale degli FTE di un team interno non varia: le persone si redistribuiscono tra le fasi del team');
         if(S.max != null) why.push('il massimo per fase è ' + S.max + ' FTE');
       }
     } else if(n.capMode === 'fixed' || n.capMode === 'pool'){
       if(!tm) why.push('la sua capacità è fissa e la fase non è collegata a un team');
       else if(!teamsSel[tm.id]) why.push('il team «' + tm.name + '» è escluso dalla finestra di ottimizzazione');
       else if(tm.resMode !== 'flex') why.push('la sua capacità è fissa: imposta il team «' + tm.name + '» su «Modificabili» con un massimo di capacità aggiungibile');
-      else if(!(tm.maxAdd > 0)) why.push('il team «' + tm.name + '» è «Modificabile» ma il massimo aggiungibile è 0');
-      else if(isCapT[tm.id]){ var atMax = v.ts.filter(function(t){ return RV('a|' + tm.id + '|' + t) >= tm.maxAdd - 0.5; }).length; if(atMax) why.push('la capacità aggiunta al team «' + tm.name + '» è già al massimo (' + tm.maxAdd + ' item/mese) in ' + atMax + ' mesi'); }
+      else if(isCapT[tm.id]){ var atMax = v.ts.filter(function(t){ return (tm.maxAdd > 0 && RV('a|' + tm.id + '|' + t) >= tm.maxAdd - 0.5); }).length; if(atMax) why.push('la capacità aggiunta al team «' + tm.name + '» è già al massimo (' + tm.maxAdd + ' item/mese) in ' + atMax + ' mesi'); }
     }
     var nd = needs && needs[id], extra = '';
     if(nd){ var mx = Math.max.apply(null, nd.months.map(function(z){ return z[1]; })), tot = nd.months.reduce(function(a, z){ return a + z[1]; }, 0);

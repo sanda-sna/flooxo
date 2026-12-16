@@ -24,7 +24,7 @@ const file='run';
   log.push('team boxes: '+await p.$$eval('.optTeam',e=>e.length)+' tags: '+await p.$$eval('.optTag',e=>e.map(x=>x.value).join(','))+' locks: '+await p.$$eval('.optLock',e=>e.length));
   // preset cost
   await p.click('[data-act="opt-preset"][data-p="cost"]'); await p.waitForTimeout(300);
-  log.push('after preset cost: cost checked='+await p.$eval('#optObj-cost',e=>e.checked)+' target='+await p.$eval('#optTarget',e=>e.checked)+' vary='+await p.$eval('#optVary',e=>e.value));
+  log.push('after preset cost: cost checked='+await p.$eval('#optObj-cost',e=>e.checked)+' target='+await p.$eval('#optTarget',e=>e.checked));
   // lock Temps tag, run
   const tg=await p.$('.optTag'); if(tg) await tg.check();
   await p.click('[data-act="opt-run"]'); await p.waitForSelector('#modalRoot .modal h3:has-text("Scenario"), #modalRoot .modal h3:has-text("Nessun"), #modalRoot .modal h3:has-text("Niente")',{timeout:90000});

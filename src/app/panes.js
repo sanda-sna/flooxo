@@ -206,13 +206,16 @@ function paneTeams(){
     h+='<tr class="teamrow">'+nameCell+
       '<td class="l">Totale <input type="text" class="num" inputmode="decimal" data-k="tm.'+t.id+'.fte" value="'+toIn(t.fte)+'" style="width:60px" aria-label="FTE totali base"></td>'+
       R.keys.map(function(k){ var v=mv(t.fteByMonth,k); return '<td><input type="text" class="num'+(v!=null?' ovr':'')+'" inputmode="decimal" data-k="tmm.'+t.id+'.'+k+'" value="'+(v!=null?toIn(v):'')+'" placeholder="'+toIn(t.fte)+'" aria-label="FTE '+esc(t.name)+' '+mLabel(k)+'"></td>'; }).join('')+'</tr>';
-    if(t.resMode==='flex' && (t.kind==='cap' || (m.nodes.some(function(n){ return n.type==='phase' && n.capMode==='fixed' && teamOf(m,n)===t; }) && !m.nodes.some(function(n){ return n.type==='phase' && n.capMode==='calc' && teamOf(m,n)===t; })))){
+    var hasFx=m.nodes.some(function(n){ return n.type==='phase' && (n.capMode==='fixed'||n.capMode==='pool') && teamOf(m,n)===t; });
+    var showCap=t.resMode==='flex' && (t.kind==='cap' || hasFx), showHires=t.resMode==='flex' && t.kind!=='cap';
+    if(showCap){
       var cs=0; R.keys.forEach(function(k){ cs=Math.max(cs,+(t.capAdd||{})[k]||0); });
-      h+='<tr><td class="rowh">↳ Capacità aggiunta</td><td class="l"><span class="hint">item/mese · massimo '+(t.maxAdd>0?t.maxAdd:'non impostato')+'</span></td>'+
+      h+='<tr><td class="rowh">↳ Capacità aggiunta</td><td class="l"><span class="hint">item/mese · massimo '+(t.maxAdd>0?t.maxAdd:'nessuno (decide il costo)')+'</span></td>'+
         R.keys.map(function(k){ var v=(t.capAdd||{})[k]; return '<td><input type="text" class="num'+(v?' ovr':'')+'" inputmode="decimal" data-k="tmc.'+t.id+'.'+k+'" value="'+(v?toIn(v):'')+'" placeholder="0" aria-label="Capacità aggiunta '+esc(t.name)+' '+mLabel(k)+'"></td>'; }).join('')+'</tr>';
-    } else if(t.resMode==='flex'){
+    }
+    if(showHires){
       var cum=0; R.keys.forEach(function(k){ cum+=(+(t.hires||{})[k]||0); });
-      h+='<tr><td class="rowh">↳ Temps in ingresso</td><td class="l"><span class="hint">numeri interi · in forza '+cum+(t.maxAdd>0?' su max '+t.maxAdd:' (max non impostato)')+'</span></td>'+
+      h+='<tr><td class="rowh">↳ Temps in ingresso</td><td class="l"><span class="hint">numeri interi · in forza '+cum+(t.maxAdd>0?' su max '+t.maxAdd:' (nessun massimo)')+'</span></td>'+
         R.keys.map(function(k){ var v=(t.hires||{})[k]; return '<td><input type="text" class="num'+(v?' ovr':'')+'" inputmode="numeric" data-k="tmh.'+t.id+'.'+k+'" value="'+(v?v:'')+'" placeholder="0" aria-label="Temps in ingresso '+esc(t.name)+' '+mLabel(k)+'"></td>'; }).join('')+'</tr>';
       h+='<tr class="sub"><td class="rowh">↳ FTE produttivi</td><td></td>'+R.keys.map(function(k){ var tot=teamTotal(t,k,m), hd=teamHead(t,k); return '<td'+(Math.abs(tot-hd)>0.005?' title="In forza '+fmtS(hd)+': i nuovi temps non rendono ancora al 100%"':'')+'>'+fmtS(tot)+'</td>'; }).join('')+'</tr>';
     }

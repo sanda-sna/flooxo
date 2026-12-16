@@ -22,7 +22,7 @@ let m;
 const d=C.optDefaults(); assert.strictEqual(J(C.normOpt(d)),J(d)); assert.strictEqual(J(C.normOpt(C.normOpt({obj:{cost:{on:true,w:'H'}},vary:20,budget:5000}))),J(C.normOpt({obj:{cost:{on:true,w:'H'}},vary:20,budget:5000})));
 assert.strictEqual(J(C.normOpt({obj:{}}).obj),'{}');
 // settings stored in the model, not a content change
-m=base(); const dirtyBefore=C.scenarioDirty(m); m.optSettings=C.normOpt({vary:10}); assert.strictEqual(C.scenarioDirty(m),dirtyBefore); assert.strictEqual(C.normModel(m).optSettings.vary,10);
+m=base(); const dirtyBefore=C.scenarioDirty(m); m.optSettings=C.normOpt({min:3}); assert.strictEqual(C.scenarioDirty(m),dirtyBefore); assert.strictEqual(C.normModel(m).optSettings.min,3); assert.strictEqual(C.normOpt({vary:30}).vary,0,'total FTE of a team never varies');
 assert.strictEqual(C.normModel(JSON.parse(J(m))).nodes.find(n=>n.resTag==='Temps').resTag,'Temps');
 // 1. default: totals per month unchanged, locked-nothing, not worse
 m=base(); const I=ids(m), K=keys(m);

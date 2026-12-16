@@ -65,6 +65,10 @@ const opt=(m,S,ids,t)=>C.optExact(C.normModel(m),S,ids,solve,{timeLimit:t||30});
   const t=r.W.teams.find(x=>x.id==='tex'); const add=Object.values(t.capAdd||{}); assert.ok(add.length>0,kind+': capacity added'); add.forEach(v=>assert.ok(v>0&&v<=500+1e-9,kind+': within max'));
   assert.ok(r.after.blEnd<=r.before.blEnd*0.1+1e-6,kind+': backlog cleared '+r.before.blEnd+' → '+r.after.blEnd);
   assert.ok(r.changes.some(c=>c.team==='Fornitore'),kind+': reported');
+  // «Modificabile» senza massimo e non scelto nella finestra: viene incluso lo stesso e decide il costo
+  const m5=JSON.parse(JSON.stringify(m)); m5.teams.find(x=>x.id==='tex').maxAdd=0; const r5=opt(m5,S0({obj:{cost:{on:true,w:'M'},bl:{on:true,w:'H'}},target:true}),['tin']); assert.ok(r5.W,kind);
+  assert.ok(Object.values(r5.W.teams.find(x=>x.id==='tex').capAdd||{}).length>0,kind+': flagged team without maximum is optimised anyway');
+  assert.strictEqual(r5.after.crit+r5.after.warn,0,kind+': external phase within target');
   // un team fisso non viene toccato
   const m2=JSON.parse(JSON.stringify(m)); m2.teams.find(x=>x.id==='tex').resMode='fixed'; const r2=opt(m2,S0({obj:{bl:{on:true,w:'H'}}}),['tex']); assert.ok(r2.empty||!Object.keys((r2.W&&r2.W.teams.find(x=>x.id==='tex').capAdd)||{}).length,kind+': fixed team untouched'); });
 
