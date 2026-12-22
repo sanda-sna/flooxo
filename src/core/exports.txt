@@ -87,3 +87,11 @@ normOpt
 optAll
 optMetrics
 optExact
+SUPPORT_ROUND
+isSupportTeam
+supportRefs
+supportRefFte
+supportFte
+supportDependsOn
+supportRatioFor
+teamPeople

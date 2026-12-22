@@ -9,6 +9,7 @@
 function optExact(src, S, teamIds, solve, opts){
   opts = opts || {}; S = normOpt(S);
   var W = normModel(clone(src)), keys = monthKeys(W.start, W.months), L = keys.length, g = analyze(W), byId = g.byId;
+  var SRC0 = clone(W), srcTeams = SRC0.teams;   // per confrontare le figure di supporto prima e dopo
   var R0 = simulate(W), C0 = computeCosts(W, R0), from = Math.min(S.from, L), step = S.step >= 1 ? 1 : 0.5;
   /* i team «Modificabili» (con un massimo) sono sempre inclusi: è il flag a dire cosa si può ampliare */
   function capPhAll(t){ return W.nodes.some(function(n){ return n.type === 'phase' && (n.capMode === 'fixed' || n.capMode === 'pool') && teamOf(W, n) === t; }); }
@@ -17,9 +18,9 @@ function optExact(src, S, teamIds, solve, opts){
   function teamById(id){ return W.teams.filter(function(x){ return x.id === id; })[0]; }
   function lockedPh(n){ return !!(S.lockPhases[n.id] || (n.resTag && S.lockTags[n.resTag])); }
   function capPh(t){ return W.nodes.filter(function(n){ return n.type === 'phase' && (n.capMode === 'fixed' || n.capMode === 'pool') && teamOf(W, n) === t; }); }
-  var fteTeams = teamIds.map(teamById).filter(function(t){ return t && t.kind !== 'cap' && teamCalcPhases(W, t).length > 0; });
+  var fteTeams = teamIds.map(teamById).filter(function(t){ return t && t.kind !== 'cap' && !isSupportTeam(t) && teamCalcPhases(W, t).length > 0; });
   var hireTeams = fteTeams.filter(function(t){ return t.resMode === 'flex'; });
-  var capTeams = teamIds.map(teamById).filter(function(t){ return t && t.resMode !== 'fixed' && capPh(t).length > 0; });
+  var capTeams = teamIds.map(teamById).filter(function(t){ return t && t.resMode !== 'fixed' && !isSupportTeam(t) && capPh(t).length > 0; });
   /* «Modificabile» senza un massimo = nessun limite pratico (decide il costo): temps fino a 100, capacità fino a due volte il volume mensile massimo */
   var maxVol = 0, bl0 = 0; W.nodes.forEach(function(n){ if(n.type === 'input'){ var mxv = 0; keys.forEach(function(kk){ mxv = Math.max(mxv, +(n.volumes && n.volumes[kk]) || 0); }); maxVol += mxv; } if(n.type === 'phase') bl0 += Math.max(0, +n.backlog0 || 0); });
   var capDefault = Math.max(1000, Math.ceil(2 * maxVol + bl0));
@@ -174,6 +175,26 @@ function optExact(src, S, teamIds, solve, opts){
     if(ps.length > 1) notes.push('La capacità condivisa del team «' + tm.name + '» è ripartita tra le sue fasi dal modello (' + (tm.split === 'prio' ? 'per priorità' : 'in proporzione al lavoro') + '): l\'ottimizzazione la considera libera, quindi i numeri finali sono quelli del simulatore e possono differire.');
   });
 
+  /* figure di supporto: seguono le persone in forza dei team di riferimento, temps compresi. Servono come variabili solo se i temps
+     possono farle cambiare e se costano per FTE; altrimenti valgono quanto nello scenario di partenza. */
+  function dependsOnHires(tm){ return hireTeams.some(function(h){ return supportDependsOn(W, tm, h.id); }); }
+  var supE = {}, supCostKeys = [];
+  function peopleE(tm, t, path){
+    if(isSupportTeam(tm)) return supportE(tm, t, path);
+    return headE[t][tm.id] ? add(cp(NE[t][tm.id]), headE[t][tm.id]) : X(teamHead(tm, keys[t]));
+  }
+  function supportE(tm, t, path){
+    path = path || []; if(path.indexOf(tm.id) >= 0) return X(0);
+    if(!dependsOnHires(tm) || !(tm.ratio > 0)) return X(supportFte(W, tm, keys[t], path));
+    var key = tm.id + '|' + t; if(!path.length && supE[key]) return supE[key];
+    var refs = X(0); supportRefs(W, tm).forEach(function(x){ add(refs, peopleE(x, t, path.concat(tm.id))); });
+    /* n = persone arrotondate (n ≥ rapporto, oppure n ≥ rapporto − 0,5); s = max(n, minimo) */
+    var exact = tm.round === 'exact', nv = V('sn|' + path.concat(key).join('>'), 0, null, !exact), sv = V('sp|' + path.concat(key).join('>'), +tm.minFte || 0, null, false);
+    row(add(sc(refs, 1 / tm.ratio), xv(nv), -1), '<=', tm.round === 'near' ? 0.4999 : 0);
+    row(add(xv(nv), xv(sv), -1), '<=', 0);
+    supCostKeys.push(nv, sv); var e = xv(sv); if(!path.length) supE[key] = e; return e;
+  }
+
   /* costi */
   var costTot = X(0);
   for(var t3 = from; t3 < L; t3++){
@@ -188,6 +209,7 @@ function optExact(src, S, teamIds, solve, opts){
     W.teams.forEach(function(tm){
       var tmode = costModeOf(tm); if(tmode === 'none') return; var rate = tsAt(tm, 'cost', k3);
       if(tmode === 'month'){ ce.c += rate; if(isCapTeam(tm) && isCapT[tm.id]){ var cb = teamCap(tm, k3) - capAddAt(tm, k3); if(cb > 0) add(ce, xv(aVar[tm.id + '|' + t3]), rate / cb); } }
+      else if(tmode === 'fte' && isSupportTeam(tm)) add(ce, supportE(tm, t3), rate);
       else if(tmode === 'fte' && !isCapTeam(tm)){
         if(fteSel[tm.id]){ add(ce, NE[t3][tm.id], rate); add(ce, headE[t3][tm.id], rate); add(ce, teamAllocE[t3][tm.id], -rate); }
         else ce.c += (C0.months[t3].teams[tm.id] || 0);
@@ -222,6 +244,7 @@ function optExact(src, S, teamIds, solve, opts){
   var vv = {}; vars.forEach(function(v){ vv[v.n] = v; });
   var eps = med * 1e-3;
   Object.keys(vname).forEach(function(key){ if(key.indexOf('b|') === 0) T[vname[key]] = (T[vname[key]] || 0) + eps; });
+  supCostKeys.forEach(function(nm){ T[nm] = (T[nm] || 0) + eps; });   // al minimo consentito dal rapporto anche quando il costo non è un obiettivo
   var SCALE = 1 / med, pen = 1e3;
   var objF = {}; Object.keys(T).forEach(function(kk){ objF[kk] = T[kk] * SCALE; });
   slackInfo.forEach(function(s){ objF[s.n] = (objF[s.n] || 0) + pen; });
@@ -295,6 +318,11 @@ function optExact(src, S, teamIds, solve, opts){
     rt.planFallback = rt.mode === 'auto' ? 'auto' : 'prio'; rt.mode = 'plan';
     rt.note = (rt.note ? rt.note + ' · ' : '') + 'Scenario ottimizzato: percentuali di smistamento calcolate mese per mese.';
     outs.forEach(function(e){ if(ch[e.id]) changes.push({team:'Smistamento «' + (rt.name || 'senza nome') + '»', name:'quota verso «' + ((byId[e.to] || {}).name || '?') + '» (%)', c:ch[e.id]}); });
+  });
+  if(changes.length) W.teams.filter(isSupportTeam).forEach(function(tm){
+    var t0s = srcTeams.filter(function(x){ return x.id === tm.id; })[0], ch = [];
+    keys.forEach(function(k){ var o = supportFte(SRC0, t0s, k), nw = supportFte(W, tm, k); if(Math.abs(nw - o) > 1e-6) ch.push([k, o, nw]); });
+    if(ch.length) changes.push({team:'Figura di supporto', name:tm.name + ' (dal rapporto)', c:ch});
   });
   var R1 = simulate(W), C1 = computeCosts(W, R1), after = optAll(W, R1, C1, allIds);
 

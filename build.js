@@ -60,6 +60,14 @@ const main = ['(function(){', "'use strict';", appBody, '})();'].join('\n');
 /* ---------- pagina ---------- */
 let html = read('template.html');
 const put = (key, text) => { if (!html.includes('{{' + key + '}}')) fail('template.html: manca {{' + key + '}}'); html = html.replace('{{' + key + '}}', () => chunk(text)); };
+/* solver HiGHS (MIT, vendor/highs): il codice JS e il modulo wasm compresso (gzip + base64) stanno nel file; il wasm si decomprime solo quando serve */
+{
+  const zlib = require('zlib'), vdir = path.join(ROOT, 'vendor', 'highs');
+  const hjs = fs.readFileSync(path.join(vdir, 'highs.js'), 'utf8').replace(/<\/script/gi, '<\\/script');
+  const wasm = zlib.gzipSync(fs.readFileSync(path.join(vdir, 'highs.wasm')), { level: 9 }).toString('base64');
+  const lic = fs.readFileSync(path.join(vdir, 'LICENSE'), 'utf8').split('\n')[0];
+  html = html.replace('{{HIGHS}}', () => '<script id="pm-highs" data-own>\n/* HiGHS (' + lic.replace(/\*\//g, '') + ') · https://github.com/lovasoa/highs-js */\nwindow.__highsFactory=(function(){var module={exports:{}},exports=module.exports;\n' + hjs + '\n;return Module;})();\n</script>\n<script type="application/octet-stream" id="pm-highs-wasm" data-own>' + wasm + '</script>');
+}
 put('STYLES', read('styles.css')); put('BODY', read('body.html')); put('CORE', core); put('MAIN', main);
 
 const crypto = require('crypto');

@@ -2,7 +2,7 @@
 function money(v, m, d){ return fmt(v, d)+' '+esc((m||cur()).currency||'€'); }
 function costUnit(mode, m){ return mode==='fte' ? 'per FTE al mese' : (mode==='item' ? 'per '+esc(m.unit)+' lavorato' : (mode==='month' ? 'al mese' : '')); }
 function costFields(m, n){
-  var t=teamOf(m,n), tm=costModeOf(t), inh=t&&(tm==='fte'||tm==='item'), cm=costModeOf(n), k=R.keys[UI.month];
+  var t=teamOf(m,n), tm=costModeOf(t), inh=t&&!isSupportTeam(t)&&(tm==='fte'||tm==='item'), cm=costModeOf(n), k=R.keys[UI.month];
   var opts=[['none', inh ? 'Usa il costo del team «'+esc(t.name)+'»' : 'Nessun costo'],['fte','Per FTE al mese'],['item','Per '+esc(m.unit)+' lavorato'],['month','Fisso al mese']];
   var h='<div class="field wide"><label for="f-n.'+n.id+'.costMode">Costo<small>importo inserito da te</small></label><select id="f-n.'+n.id+'.costMode" data-k="n.'+n.id+'.costMode">'+opts.map(function(o){ return '<option value="'+o[0]+'"'+(cm===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select></div>';
   if(cm!=='none') h+=fld('Importo','n.'+n.id+'.cost',toIn(n.cost),{small:esc(m.currency||'€')+' '+costUnit(cm,m)+', valore base', mspec:{prefix:'nm', id:n.id, field:'costByMonth', map:n.costByMonth, ph:function(){ return toIn(n.cost); }}});
@@ -13,12 +13,12 @@ function costFields(m, n){
 }
 function teamCostRow(m, t){
   var cm=costModeOf(t), cap=isCapTeam(t), cu=esc(m.currency||'€');
-  var opts=[['none','Nessun costo']].concat(cap?[]:[['fte','Costo per FTE al mese']]).concat([['item','Costo per '+esc(m.unit)+' lavorato'],['month','Costo fisso al mese']]);
+  var opts=[['none','Nessun costo']].concat(cap?[]:[['fte','Costo per FTE al mese']]).concat(isSupportTeam(t)?[]:[['item','Costo per '+esc(m.unit)+' lavorato']]).concat([['month','Costo fisso al mese']]);
   var sel='<select class="capsel" data-k="tm.'+t.id+'.costMode" aria-label="Tipo di costo del team">'+opts.map(function(o){ return '<option value="'+o[0]+'"'+(cm===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>';
   var h='<tr class="sub"><td class="rowh">Costo</td><td class="l">'+sel+(cm!=='none'?' <input type="text" class="num" inputmode="decimal" data-k="tm.'+t.id+'.cost" value="'+toIn(t.cost)+'" style="width:72px" aria-label="Costo base del team"> '+cu:'')+'</td>'+
     R.keys.map(function(k){ if(cm==='none') return '<td></td>'; var v=mv(t.costByMonth,k); return '<td><input type="text" class="num'+(v!=null?' ovr':'')+'" inputmode="decimal" data-k="tmx.'+t.id+'.costByMonth.'+k+'" value="'+(v!=null?toIn(v):'')+'" placeholder="'+toIn(t.cost)+'" aria-label="Costo '+esc(t.name)+' '+mLabel(k)+'"></td>'; }).join('')+'</tr>';
   if(cm!=='none' && R.costs){
-    h+='<tr class="tot"><td class="rowh">Costo del team ('+cu+')</td><td class="l"><span class="hint">'+(cm==='month'?'importo fisso del team':'fasi che usano il costo del team'+(cm==='fte'?' + FTE non allocati':''))+'</span></td>'+
+    h+='<tr class="tot"><td class="rowh">Costo del team ('+cu+')</td><td class="l"><span class="hint">'+(cm==='month'?'importo fisso del team':isSupportTeam(t)?'FTE dal rapporto × costo':'fasi che usano il costo del team'+(cm==='fte'?' + FTE non allocati':''))+'</span></td>'+
       R.costs.months.map(function(mo){ var s=mo.teams[t.id]||0; m.nodes.forEach(function(n){ if(n.type!=='phase') return; var ru=costRule(m,n); if(ru && ru.src==='team' && ru.team===t) s+=mo.nodes[n.id]||0; }); return '<td>'+fmt(s)+'</td>'; }).join('')+'</tr>';
   }
   return h;
@@ -87,7 +87,8 @@ function renderInspector(){
       if(n.capMode==='calc'){
         h+=fld('Produttività giornaliera','n.'+n.id+'.prod',toIn(n.prod),{small:esc(m.unit)+' al giorno per FTE', mspec:MS('prodByMonth', function(){ return toIn(n.prod); })});
         var tmI=teamOf(m,n), fmI=fteModeOf(m,n);
-        if(tmI){ h+='<div class="field"><label>FTE dal team<small>team «'+esc(tmI.name)+'»: '+fmtS(teamTotal(tmI,k,m))+' FTE in '+mLabel(k)+'</small></label><select data-k="n.'+n.id+'.fteMode"><option value="fixed"'+(fmI==='fixed'?' selected':'')+'>FTE fissi</option><option value="share"'+(fmI==='share'?' selected':'')+'>Quota % del team</option><option value="rest"'+(fmI==='rest'?' selected':'')+'>Resto del team</option></select></div>'; }
+        if(tmI){ h+='<div class="field"><label>FTE dal team<small>team «'+esc(tmI.name)+'»: '+fmtS(teamTotal(tmI,k,m))+' FTE in '+mLabel(k)+'</small></label><select data-k="n.'+n.id+'.fteMode"><option value="fixed"'+(fmI==='fixed'?' selected':'')+'>FTE fissi</option><option value="share"'+(fmI==='share'?' selected':'')+'>Quota % del team</option><option value="rest"'+(fmI==='rest'?' selected':'')+'>Resto del team</option></select></div>';
+          supportTeams(m).filter(function(s){ return supportRefs(m,s).indexOf(tmI)>=0; }).forEach(function(s){ h+='<div class="hint">Supporto «'+esc(s.name)+'»: '+fmtS(supportFte(m,s,k))+' in '+mLabel(k)+' ('+esc(supportRule(m,s))+'). <button class="mtog" data-act="tab" data-tab="team">Scheda Team</button></div>'; }); }
         if(fmI==='share') h+=fld('Quota del team %','n.'+n.id+'.share',toIn(n.share),{small:'≈ '+fmtS(x.fte)+' FTE in '+mLabel(k), mspec:MS('shareByMonth', function(){ return toIn(n.share); })});
         else if(fmI==='rest') h+='<div class="note">Riceve gli FTE del team non assegnati alle altre fasi: <b>'+fmtS(x.fte)+' FTE</b> in '+mLabel(k)+'.</div>';
         else h+=fld('FTE a disposizione','n.'+n.id+'.fte',toIn(n.fte),{small:'valore base', mspec:MS('fteByMonth', function(){ return toIn(n.fte); })});
@@ -218,14 +219,14 @@ function renderInspector(){
   el.innerHTML = h;
 }
 function teamSelectCell(m,n){
-  var teams=m.teams||[], cur0=String(n.team||''), def=teamByName(m,cur0);
+  var def=teamByName(m,String(n.team||'')), teams=(m.teams||[]).filter(function(t){ return !isSupportTeam(t) || t===def; }), cur0=String(n.team||'');
   var o='<option value="">—</option>'+teams.map(function(t){ return '<option value="'+esc(t.name)+'"'+(def===t?' selected':'')+'>'+esc(t.name)+'</option>'; }).join('');
   if(cur0 && !def) o+='<option value="'+esc(cur0)+'" selected>'+esc(cur0)+' (non dim.)</option>';
   o+='<option value="__new__">＋ Nuovo team…</option>';
   return '<select class="capsel" data-k="n.'+n.id+'.team" aria-label="Team">'+o+'</select>';
 }
 function teamSelectField(m,n){
-  var teams=m.teams||[], cur0=String(n.team||''), def=teamByName(m,cur0);
+  var def=teamByName(m,String(n.team||'')), teams=(m.teams||[]).filter(function(t){ return !isSupportTeam(t) || t===def; }), cur0=String(n.team||'');
   var o='<option value="">— Nessun team —</option>'+teams.map(function(t){ return '<option value="'+esc(t.name)+'"'+(def===t?' selected':'')+'>'+esc(t.name)+'</option>'; }).join('');
   if(cur0 && !def) o+='<option value="'+esc(cur0)+'" selected>'+esc(cur0)+' (non dimensionato)</option>';
   o+='<option value="__new__">＋ Nuovo team…</option>';

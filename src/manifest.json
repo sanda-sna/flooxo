@@ -6,6 +6,7 @@
   "model.js",
   "graph.js",
   "simulation.js",
+  "support.js",
   "costs.js",
   "scenarios.js",
   "optimizer.js",

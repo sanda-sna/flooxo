@@ -72,7 +72,7 @@ function validate(m, R){
       });
     }
   });
-  (m.teams||[]).forEach(function(t){ if(t.resMode!=='flex'||isCapTeam(t)) return; var cum=0; keys.forEach(function(k){ cum+=(+(t.hires||{})[k]||0); });
+  (m.teams||[]).forEach(function(t){ if(t.resMode!=='flex'||isCapTeam(t)||isSupportTeam(t)) return; var cum=0; keys.forEach(function(k){ cum+=(+(t.hires||{})[k]||0); });
     if(t.maxAdd>0 && cum>t.maxAdd) add({key:'hmax:'+t.id, sev:'warn', title:'Più temps del massimo: «'+t.name+'»', detail:'Hai inserito '+cum+' temps in ingresso ma il massimo del team è '+t.maxAdd+'.'});
     if(cum>0 && costModeOf(t)!=='fte') add({key:'hcost:'+t.id, sev:'warn', title:'Temps senza costo per FTE: «'+t.name+'»', detail:'Il team ha temps in ingresso ma nessun costo per FTE: il loro costo non viene contato. Imposta il costo del team in «per FTE».'}); });
   /* strategia: una fase interna che costa più per item di una esterna a cui lo stesso smistamento potrebbe mandare il lavoro */
@@ -90,6 +90,12 @@ function validate(m, R){
     else if(isCapTeam(t) && n.capMode!=='pool') add({key:'poolm:'+n.id, sev:'warn', nodeId:n.id, title:'Fase fuori dalla capacità condivisa: '+nm(n), detail:'È assegnata al team a capacità «'+t.name+'» ma usa una capacità '+({calc:'calcolata con gli FTE',fixed:'fissa propria',unlimited:'illimitata'}[n.capMode])+': non consuma la capacità del team.', fixes:[{label:'Usa la capacità del team', fix:'pool-on', id:n.id}]});
   });
   (m.teams||[]).forEach(function(t){
+    if(isSupportTeam(t)){ var sr=supportRefs(m,t), sp=m.nodes.filter(function(n){ return n.type==='phase' && teamOf(m,n)===t; });
+      if(sp.length) add({key:'supph:'+t.id, sev:'err', nodeId:sp[0].id, title:'Fase assegnata a una figura di supporto: «'+t.name+'»', detail:'Le figure di supporto non hanno produttività: assegna '+sp.map(function(n){ return '«'+n.name+'»'; }).join(', ')+' a un team in FTE.', fixes:[]});
+      if(supportDependsOn(m,t,t.id)) add({key:'supcyc:'+t.id, sev:'err', title:'Riferimento circolare: «'+t.name+'»', detail:'Questa figura di supporto dipende da sé stessa: togli una delle figure di riferimento nella scheda «Team».', fixes:[]});
+      if(!sr.length) add({key:'supref:'+t.id, sev:'warn', title:'Figura di supporto senza riferimento: «'+t.name+'»', detail:'Scegli nella scheda «Team» rispetto a quale figura va dimensionata: per ora vale '+fmtS(supportFte(m,t,keys[0]))+' FTE.', fixes:[]});
+      else if(!(t.ratio>0)) add({key:'suprat:'+t.id, sev:'warn', title:'Rapporto mancante: «'+t.name+'»', detail:'Indica nella scheda «Team» ogni quante persone di riferimento serve una figura di supporto.', fixes:[]});
+      return; }
     if(isCapTeam(t)){ var pp=poolPhases(m,t);
       if(!pp.length){ if(teamCap(t,keys[0])>0) add({key:'tnone:'+t.id, sev:'info', title:'Team senza fasi: «'+t.name+'»', detail:'Il team ha una capacità condivisa ma nessuna fase la usa.', fixes:[]}); }
       else if(pp.length===1) add({key:'tpool1:'+t.id, sev:'info', nodeId:pp[0].id, title:'Capacità condivisa con una sola fase: «'+t.name+'»', detail:'Solo «'+pp[0].name+'» usa la capacità del team: si comporta come una capacità fissa. Assegna il team a una seconda fase per condividerla.', fixes:[]});

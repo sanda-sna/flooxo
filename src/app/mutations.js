@@ -7,7 +7,7 @@ function setByKey(k, raw, checked){
   if(p[0]==='n'){
     var n=findNode(m,p[1]); if(!n) return; var f=p[2];
     if(f==='mode'){ if(raw==='prio'||raw==='auto') n.mode=raw; else if(raw==='plan' && m.edges.some(function(e){ return e.from===n.id && e.planByMonth && Object.keys(e.planByMonth).length; })){ n.planFallback=n.mode==='auto'?'auto':'prio'; n.mode='plan'; } }
-    else if(f==='team'){ var oldT=teamOf(m,n), newT=teamByName(m,String(raw)); n.team=String(raw); n.teamId=newT?newT.id:'';
+    else if(f==='team'){ var oldT=teamOf(m,n), newT=teamByName(m,String(raw)); if(isSupportTeam(newT)) return; n.team=String(raw); n.teamId=newT?newT.id:'';
       if(isCapTeam(newT)){ if(n.capMode!=='unlimited') n.capMode='pool'; }
       else if(n.capMode==='pool'){ var k1=monthKeys(m.start,1)[0]; if(!(n.capFixed>0)) n.capFixed=oldT?Math.round(teamCap(oldT,k1)):0; n.capMode=newT?'calc':'fixed'; } }
     else if(f==='name'||f==='note'){ n[f]=String(raw); }
@@ -54,11 +54,15 @@ function setByKey(k, raw, checked){
     else if(p[2]==='fte'){ tm.fte = isNaN(num)?0:Math.max(0,num); }
     else if(p[2]==='cap'){ tm.cap = isNaN(num)?0:Math.max(0,num); }
     else if(p[2]==='split'){ if(raw==='load'||raw==='prio') tm.split=raw; }
-    else if(p[2]==='kind'){ if(raw==='cap'||raw==='fte') setTeamKind(m,tm,raw); }
+    else if(p[2]==='kind'){ if(raw==='cap'||raw==='fte'||raw==='support') setTeamKind(m,tm,raw); }
     else if(p[2]==='resMode'){ if(raw==='fixed'||raw==='flex') tm.resMode=raw; }
     else if(p[2]==='maxAdd'){ tm.maxAdd = isNaN(num)?0:Math.max(0,Math.round(num)); }
+    else if(p[2]==='ratio'){ tm.ratio = isNaN(num)?0:Math.max(0,num); }
+    else if(p[2]==='minFte'){ tm.minFte = isNaN(num)?0:Math.max(0,num); }
+    else if(p[2]==='round'){ if(SUPPORT_ROUND.indexOf(raw)>=0) tm.round=raw; }
+    else if(p[2]==='refAdd'){ addSupportRef(m,tm,raw); }
     else if(p[2]==='note'){ tm.note=String(raw); }
-    else if(p[2]==='costMode'){ if(COST_MODES.indexOf(raw)>=0 && !(raw==='fte' && isCapTeam(tm))) tm.costMode=raw; }
+    else if(p[2]==='costMode'){ if(COST_MODES.indexOf(raw)>=0 && !(raw==='fte' && isCapTeam(tm)) && !(raw==='item' && isSupportTeam(tm))) tm.costMode=raw; }
     else if(p[2]==='cost'){ tm.cost = isNaN(num)?0:Math.max(0,num); }
   } else if(p[0]==='sc'){
     var sm=S.models.filter(function(x){ return x.id===p[1]; })[0]; if(!sm) return;
