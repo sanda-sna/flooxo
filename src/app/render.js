@@ -103,7 +103,7 @@ function renderKpis(){
   html += kpi(hasOutput?'Consegnati':'Usciti dal flusso', fmt(totOut), totIn>0 ? fpct(totOut/totIn)+' degli ingressi' : '–', '', 'output-consegnato');
   html += kpi('Backlog a fine '+mLabel(lastK), fmt(bE), '<span class="'+(dB>0.5?'up':(dB<-0.5?'down':''))+'">'+signed(dB)+'</span> vs iniziale ('+fmt(b0)+')', bE<0.5?'ok':(dB>0?'crit':'warn'), 'coda-backlog');
   html += kpi('Fase più in ritardo', worst?esc(worst.n.name):'Nessuna', worst ? fmtS(worst.x.bdays)+' gg di backlog · '+fmt(worst.x.bEnd)+' '+esc(m.unit) : 'Nessun backlog a fine periodo', worst?wst:'ok', worst?(wst==='crit'?'coda-critica':(wst==='warn'?'coda-attenzione':'coda-in-linea')):'coda-in-linea');
-  html += kpi('FTE · '+mLabel(curK), fmtS(avail)+' <span style="font-size:15px;color:var(--muted);font-weight:500">disponibili</span>', fmtS(need)+' necessari · gap '+(avail-need>=0?'+':'−')+fmtS(Math.abs(avail-need)), (avail+1e-9<need)?'warn':'', 'team-interno');
+  html += kpi('FTE · '+mLabel(curK), fmtS(avail)+' <span style="font-size:15px;color:var(--muted);font-weight:500">disponibili</span>', fmtS(need)+' necessari · gap '+(avail-need>=0?'+':'−')+fmtS(Math.abs(avail-need))+(supportTeams(m).length?' · +'+fmtS(supportTotal(m,curK))+' di supporto':''), (avail+1e-9<need)?'warn':'', 'team-interno');
   var outsN=m.nodes.filter(function(n){return n.type==='output';}), sw=0, sv=0, inf=false, ltCur=null, wC=0, vC=0;
   R.months.forEach(function(r,i){ outsN.forEach(function(n){ var x=r.nodes[n.id]; if(x.ltCum==null||x.inflow<=0) return; if(!isFinite(x.ltCum)){ inf=true; return; } sw+=x.inflow; sv+=x.inflow*x.ltCum; if(i===UI.month){ wC+=x.inflow; vC+=x.inflow*x.ltCum; } }); });
   var ltAvg = inf ? Infinity : (sw>0 ? sv/sw : null); ltCur = wC>0 ? vC/wC : null;

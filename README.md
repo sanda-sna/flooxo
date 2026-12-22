@@ -32,6 +32,7 @@ src/
     model.js           oggetti (nodi, fasi…), normModel, modelli di esempio
     graph.js           analisi del grafo e disposizione automatica
     simulation.js      simulazione mese per mese (capacità, backlog, lead time, FTE)
+    support.js         figure di supporto dimensionate a rapporto (es. 1 TL ogni 15 Operator)
     costs.js           serie temporali (valore base + eccezioni per mese) e costi
     scenarios.js       scenari: versione salvata, modifiche non salvate, ripristino
     optimizer.js       stato delle fasi, obiettivi/vincoli e ricerca dell'ottimizzazione FTE
@@ -70,6 +71,7 @@ Ogni modello salvato porta `schemaVersion`. Quando cambia la struttura dei dati:
 4. `normModel` conserva i campi e i tipi di nodo che non conosce, così una versione più vecchia non cancella dati nuovi.
 
 Schema 6: le fasi puntano al team per `teamId` (il nome resta, e si rinomina senza rompere i collegamenti). Schema 7: ogni modello ha `nodeTypes` (i 7 tipi standard non si possono eliminare) e ogni nodo ha `typeId`; i modelli vecchi si aprono senza cambiare aspetto né risultati.
+Schema 14: un team può essere una figura di supporto (`kind:'support'`): nessuna produttività, nessuna fase, persone = riferimento (`supportOf`) ÷ `ratio`, con arrotondamento (`round`) e minimo (`minFte`).
 Per aggiungere un comportamento nuovo (es. magazzino, attesa) si estende `NODE_TYPES` e il motore; i tipi dell'utente nascono già sopra quel catalogo.
 
 Il formato dei file è invariato: backup e scenari sono JSON `{formato:'flussi-produzione', versione:1, schemaVersion, models:[…]}`.

@@ -24,6 +24,8 @@ function exportCSV(){
       else if(n.type==='router'){ rows.push([r.key, n.name, 'Smistamento', '', '', '', n2(x.inflow), '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']); x.order.forEach(function(eid,i){ var tt=g.byId[findEdge(m,eid).to]; rows.push([r.key, n.name+' → '+tt.name, 'Smistamento '+(i+1)+(i===x.order.length-1?' (resto)':' (satura)'), '', '', '', n2(x.alloc[eid]), '', '', '', x.inflow>0?n2(x.alloc[eid]/x.inflow*100):'', '', '', '', '', '', '', '', '', '', '', '', '', '']); }); }
       else rows.push([r.key, n.name, 'Output', '', '', '', n2(x.inflow), '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', n2(x.ltCum), '']);
     });
+    supportTeams(m).forEach(function(t){ var row=rows[0].map(function(){ return ''; }), at=function(c,v){ row[rows[0].indexOf(c)]=v; };
+      at('Mese',r.key); at('Elemento',t.name); at('Tipo','Figura di supporto'); at('Team',supportRule(m,t)); at('FTE disponibili',n2(supportFte(m,t,r.key))); if(costModeOf(t)!=='none') at('Costo',n2(R.costs.months[R.keys.indexOf(r.key)].teams[t.id])); rows.push(row); });
   });
   rows.forEach(function(r){ while(r.length<rows[0].length) r.push(''); });
   var csv='﻿'+rows.map(function(r){return r.map(q).join(sep);}).join('\r\n');

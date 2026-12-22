@@ -141,7 +141,7 @@ function teamBase(t,k){ var v=mv(t.fteByMonth,k); return v!=null ? v : (+t.fte||
 /* Temps in ingresso (solo team «modificabili» in FTE): t.hires = {mese: n interi}. Curva di apprendimento m.learning = [mese di ingresso, mese dopo, dal terzo in poi]. */
 var LEARN_DEFAULT = [0.65, 0.75, 1];
 function learnAt(m, age){ var L=(m&&m.learning)||LEARN_DEFAULT; return age<=0 ? L[0] : (age===1 ? L[1] : L[2]); }
-function hiresActive(t){ return !!t && t.resMode==='flex' && t.kind!=='cap' && !!t.hires; }
+function hiresActive(t){ return !!t && t.resMode==='flex' && t.kind!=='cap' && t.kind!=='support' && !!t.hires; }
 function hiresHead(t,k){ if(!hiresActive(t)) return 0; var s=0; Object.keys(t.hires).forEach(function(j){ if(j<=k) s+=+t.hires[j]||0; }); return s; }
 function hiresProd(m,t,k){ if(!hiresActive(t)) return 0; var s=0; Object.keys(t.hires).forEach(function(j){ if(j<=k) s+=(+t.hires[j]||0)*learnAt(m,monthIndex(j,k)); }); return s; }
 function monthIndex(a,b){ var A=a.split('-'), B=b.split('-'); return (+B[0]-+A[0])*12+(+B[1]-+A[1]); }
@@ -149,13 +149,13 @@ function teamHead(t,k){ return teamBase(t,k)+hiresHead(t,k); }
 function teamTotal(t,k,m){ return teamBase(t,k)+(m?hiresProd(m,t,k):0); }
 function shareAt(n,k){ var v=mv(n.shareByMonth,k); return v!=null ? v : (+n.share||0); }
 function fixedFte(n,k){ var v=mv(n.fteByMonth,k); return v!=null ? v : (+n.fte||0); }
-function fteModeOf(m,n){ return teamOf(m,n) ? (n.fteMode||'fixed') : 'fixed'; }
+function fteModeOf(m,n){ var t=teamOf(m,n); return (t && !isSupportTeam(t)) ? (n.fteMode||'fixed') : 'fixed'; }
 function resolveFte(m,k){
   var res={}, groups={};
   m.nodes.forEach(function(n){
     if(n.type!=='phase'||n.capMode!=='calc') return;
     var t=teamOf(m,n), mode=t?(n.fteMode||'fixed'):'fixed';
-    if(!t){ res[n.id]=fixedFte(n,k); return; }
+    if(!t || isSupportTeam(t)){ res[n.id]=fixedFte(n,k); return; }
     var g=groups[t.id]||(groups[t.id]={t:t, used:0, rest:[]});
     if(mode==='share'){ res[n.id]=teamTotal(t,k,m)*shareAt(n,k)/100; g.used+=res[n.id]; }
     else if(mode==='rest'){ g.rest.push(n.id); }
